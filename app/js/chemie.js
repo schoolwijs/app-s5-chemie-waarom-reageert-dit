@@ -57,6 +57,7 @@ const Chemie = (() => {
     Ag: {Z: 47, naam: 'zilver', en: 1.93, m: 107.87, color: '#dfe4f0', r: .50, metal: true},
     I: {Z: 53, naam: 'jood', en: 2.66, m: 126.90, color: '#b56cff', r: .70},
     Ba: {Z: 56, naam: 'barium', en: 0.89, m: 137.33, color: '#ffb978', r: .60, metal: true},
+    Pb: {Z: 82, naam: 'lood', en: 2.33, m: 207.2, color: '#8f8cc4', r: .58, metal: true},
   };
   // Schillenmodel (Bohr) zoals in de klas: 2, 8, 8, 2.
   const shellsOf = Z => { const out = []; let left = Z; for (const c of [2, 8, 8, 2]) { if (left <= 0) break; out.push(Math.min(c, left)); left -= c; } return out; };
@@ -99,7 +100,7 @@ const Chemie = (() => {
   };
   // Ionen van één atoom: kleiner (positief) of groter (negatief) dan het atoom.
   const ION_R = {
-    'Li⁺': .3, 'Na⁺': .36, 'K⁺': .46, 'Ag⁺': .42, 'Mg²⁺': .3, 'Ca²⁺': .38, 'Ba²⁺': .46, 'Cu²⁺': .32, 'Zn²⁺': .32,
+    'Li⁺': .3, 'Na⁺': .36, 'K⁺': .46, 'Ag⁺': .42, 'Mg²⁺': .3, 'Ca²⁺': .38, 'Ba²⁺': .46, 'Pb²⁺': .44, 'Cu²⁺': .32, 'Zn²⁺': .32,
     'Fe²⁺': .33, 'Fe³⁺': .3, 'Al³⁺': .27, 'F⁻': .5, 'Cl⁻': .62, 'I⁻': .78, 'O²⁻': .54, 'S²⁻': .66, 'N³⁻': .6,
   };
   // Ionen met een eigen kleur in water (de oplossing is gekleurd).
