@@ -476,6 +476,39 @@ function loneAngles(n, dir) {
   return pos.flatMap((a, k) => (cnt[k] === 1 ? [a] : cnt[k] === 2 ? [a - 10, a + 10] : []));
 }
 
+// Ladingskleuren zoals in elektrostatische kaarten: rood = elektronenrijk (−), blauw = elektronenarm (+).
+const NEG = '#ff7a7a', POS = '#7cc8ff';
+const BOND_NAME = {ion: 'ionbinding', polair: 'polaire atoombinding', apolair: 'apolaire atoombinding'};
+
+// Elektronegativiteitsschaal met de twee atomen erop (2D en als scherpe laag onder de 3D-tekening).
+function enBar(svg, a, b, enY) {
+  const X = en => 130 + (en - .5) / 3.5 * 540;
+  svg.append(s('rect', {x: 130, y: enY - 4, width: 540, height: 8, rx: 4, fill: 'url(#enGrad)'}));
+  for (const v of [1, 2, 3, 4]) svg.append(s('line', {x1: X(v), x2: X(v), y1: enY + 6, y2: enY + 12, stroke: '#6f8aa5'}), txt(X(v), enY + 28, String(v), {size: 13, fill: '#8aa3bb'}));
+  svg.append(txt(130, enY + 52, '← trekt zwak', {size: 13, fill: '#8aa3bb', anchor: 'start'}),
+    txt(400, enY + 52, 'elektronegativiteit (EN)', {size: 13, fill: '#8aa3bb'}),
+    txt(670, enY + 52, 'trekt hard →', {size: 13, fill: '#8aa3bb', anchor: 'end'}));
+  const valTxt = {};
+  for (const sym of [a, b]) {
+    const m = ball(sym, EL[sym].color, 13);
+    m.setAttribute('transform', `translate(${X(EN[sym])} ${enY - 24})`);
+    valTxt[sym] = txt(X(EN[sym]), enY - 46, fmt(EN[sym]), {size: 14, weight: 700});
+    svg.append(m, valTxt[sym]);
+  }
+  const bracket = s('g', {opacity: 0});
+  svg.append(bracket);
+  return {
+    highlight(W) { valTxt[W].setAttribute('fill', '#ffd54a'); },
+    delta(type) {
+      const d = Math.abs(EN[a] - EN[b]);
+      const xa = X(Math.min(EN[a], EN[b])), xb = X(Math.max(EN[a], EN[b])), by = enY - 74;
+      bracket.append(s('path', {d: `M${xa} ${by + 8} V${by} H${xb} V${by + 8}`, fill: 'none', stroke: '#ffd54a', 'stroke-width': 2}),
+        txt((xa + xb) / 2, by - 9, `ΔEN = ${fmt(d)} → ${BOND_NAME[type]}`, {size: 15, fill: '#ffd54a', weight: 700}));
+      fade(bracket, 1, 500);
+    },
+  };
+}
+
 function tugViz(svg, a, b) {
   const Y = 185;
   const sides = [a, b].map((sym, k) => {
@@ -504,22 +537,7 @@ function tugViz(svg, a, b) {
   const fairLbl = txt(mid, Y - 40, '', {size: 14, fill: '#ffd54a', weight: 700, opacity: 0});
   svg.append(pullG, fairLbl);
 
-  // Elektronegativiteitsschaal
-  const enY = 392, X = en => 130 + (en - .5) / 3.5 * 540;
-  svg.append(s('rect', {x: 130, y: enY - 4, width: 540, height: 8, rx: 4, fill: 'url(#enGrad)'}));
-  for (const v of [1, 2, 3, 4]) svg.append(s('line', {x1: X(v), x2: X(v), y1: enY + 6, y2: enY + 12, stroke: '#6f8aa5'}), txt(X(v), enY + 28, String(v), {size: 13, fill: '#8aa3bb'}));
-  svg.append(txt(130, enY + 52, '← trekt zwak', {size: 13, fill: '#8aa3bb', anchor: 'start'}),
-    txt(400, enY + 52, 'elektronegativiteit (EN)', {size: 13, fill: '#8aa3bb'}),
-    txt(670, enY + 52, 'trekt hard →', {size: 13, fill: '#8aa3bb', anchor: 'end'}));
-  const valTxt = {};
-  for (const sd of sides) {
-    const m = ball(sd.sym, sd.el.color, 13);
-    m.setAttribute('transform', `translate(${X(EN[sd.sym])} ${enY - 24})`);
-    valTxt[sd.sym] = txt(X(EN[sd.sym]), enY - 46, fmt(EN[sd.sym]), {size: 14, weight: 700});
-    svg.append(m, valTxt[sd.sym]);
-  }
-  const bracket = s('g', {opacity: 0});
-  svg.append(bracket);
+  const EB = enBar(svg, a, b, 392);
 
   let wob = false;
   return {
@@ -542,17 +560,12 @@ function tugViz(svg, a, b) {
         s('line', {x1: mid - 46 * toward, y1: 92, x2: mid + 46 * toward, y2: 92, stroke: '#ffd54a', 'stroke-width': 3, 'marker-end': 'url(#arrowGold)'}),
         txt(mid, 74, `${W} trekt harder`, {size: 15, fill: '#ffd54a', weight: 700}));
       fade(pullG, 1);
-      valTxt[W].setAttribute('fill', '#ffd54a');
+      EB.highlight(W);
     },
     async settle(type, W) {
       const w = sides.find(sd => sd.sym === W), l = sides.find(sd => sd.sym !== W);
       const toward = w.x > l.x ? 1 : -1;
-      const d = Math.abs(EN[a] - EN[b]);
-      const name = {ion: 'ionbinding', polair: 'polaire atoombinding', apolair: 'apolaire atoombinding'}[type];
-      const xa = X(Math.min(EN[a], EN[b])), xb = X(Math.max(EN[a], EN[b])), by = enY - 74;
-      bracket.append(s('path', {d: `M${xa} ${by + 8} V${by} H${xb} V${by + 8}`, fill: 'none', stroke: '#ffd54a', 'stroke-width': 2}),
-        txt((xa + xb) / 2, by - 9, `ΔEN = ${fmt(d)} → ${name}`, {size: 15, fill: '#ffd54a', weight: 700}));
-      fade(bracket, 1, 500);
+      EB.delta(type);
       const x0 = px;
       if (type === 'ion') {
         const tx = w.x - toward * w.sr;
@@ -565,16 +578,16 @@ function tugViz(svg, a, b) {
         w.core.setLabel(`${w.sym}⁻`);
         l.cfg.textContent = l.el.shells.slice(0, -1).join(',') + '  volle schil';
         w.cfg.textContent = [...w.el.shells.slice(0, -1), 8].join(',') + '  volle schil';
-        l.delta.textContent = '+'; l.delta.setAttribute('fill', '#ff9e8a');
-        w.delta.textContent = '−'; w.delta.setAttribute('fill', '#7cc8ff');
+        l.delta.textContent = '+'; l.delta.setAttribute('fill', POS);
+        w.delta.textContent = '−'; w.delta.setAttribute('fill', NEG);
         fade(l.delta, 1); fade(w.delta, 1);
       } else {
         const f = type === 'polair' ? .55 : .1;
         const tx = mid + toward * f * (eR - eL) / 2;
         await tween(900, t => setPx(x0 + (tx - x0) * t));
         if (type === 'polair') {
-          l.delta.textContent = 'δ+'; l.delta.setAttribute('fill', '#ff9e8a');
-          w.delta.textContent = 'δ−'; w.delta.setAttribute('fill', '#7cc8ff');
+          l.delta.textContent = 'δ+'; l.delta.setAttribute('fill', POS);
+          w.delta.textContent = 'δ−'; w.delta.setAttribute('fill', NEG);
           fade(l.delta, 1); fade(w.delta, 1);
         } else {
           fairLbl.textContent = 'praktisch eerlijk gedeeld';
@@ -640,14 +653,33 @@ function screenTug(ctx, items = TUG_A, crumb = 'Volg de elektronen') {
 /* =====================================================================
    A2 · Redox in het bekerglas (Zn in Cu²⁺)
    ===================================================================== */
+// Macro: zinkplaatje in een blauwe oplossing. step(k) toont hoe ver de reactie staat (k van 4).
+function redoxMacro(svg, x = 45, sc = 1) {
+  const g = s('g', {transform: `translate(${x} 0) scale(${sc}) translate(${-45} 0)`});
+  svg.append(g);
+  g.append(s('rect', {x: 104, y: 120, width: 26, height: 262, rx: 3, fill: '#7d8fa3', stroke: '#a9b7c6'}));
+  const copper = s('rect', {x: 104, y: 252, width: 26, height: 130, rx: 3, fill: '#b8652a', opacity: 0});
+  g.append(copper);
+  const B = beakerMacro(g, {x: 45, y: 180, w: 150, h: 230, liquid: '#2f8fe0', level: .7, opacity: .55});
+  g.append(txt(117, 108, 'Zn', {size: 17, weight: 700}), txt(120, 440, 'Cu²⁺-oplossing', {size: 14, fill: '#9fb7cf'}));
+  return {step(k) { fade(B.liquid, .55 - .09 * k, 700); fade(copper, .22 * k, 700); }};
+}
+// Ladder: wie grijpt elektronen het hardst? (standaardreductiepotentiaal)
+function ladderSvg(svg) {
+  const Ey = E => 430 - (E + 1.8) / 2.8 * 320;
+  svg.append(txt(722, 64, 'Wie grijpt e⁻', {size: 15, weight: 700}), txt(722, 82, 'het hardst?', {size: 15, weight: 700}),
+    s('line', {x1: 664, y1: 432, x2: 664, y2: 104, stroke: '#ffd54a', 'stroke-width': 2.5, 'marker-end': 'url(#arrowGold)', opacity: .8}));
+  for (const [lbl, E, on] of [['Ag⁺/Ag', .80, false], ['Cu²⁺/Cu', .34, true], ['Zn²⁺/Zn', -.76, true], ['Al³⁺/Al', -1.66, false]]) {
+    const y = Ey(E);
+    svg.append(s('circle', {cx: 664, cy: y, r: on ? 6 : 4, fill: on ? '#ffd54a' : '#56708c'}),
+      txt(678, y - 2, lbl, {size: 14, weight: on ? 700 : 400, anchor: 'start', fill: on ? '#ffffff' : '#7f97ae'}),
+      txt(678, y + 15, `${E > 0 ? '+' : '−'}${fmt(Math.abs(E))} V`, {size: 12, anchor: 'start', fill: on ? '#ffd54a' : '#6c8197'}));
+  }
+}
+
 function redoxViz(svg) {
   const cx = 445, cy = 250, R = 190, edge = cx - 75;
-  // macro: zinkplaatje in een blauwe oplossing
-  svg.append(s('rect', {x: 104, y: 120, width: 26, height: 262, rx: 3, fill: '#7d8fa3', stroke: '#a9b7c6'}));
-  const copper = s('rect', {x: 104, y: 252, width: 26, height: 130, rx: 3, fill: '#b8652a', opacity: 0});
-  svg.append(copper);
-  const B = beakerMacro(svg, {x: 45, y: 180, w: 150, h: 230, liquid: '#2f8fe0', level: .7, opacity: .55});
-  svg.append(txt(117, 108, 'Zn', {size: 17, weight: 700}), txt(120, 440, 'Cu²⁺-oplossing', {size: 14, fill: '#9fb7cf'}));
+  const M = redoxMacro(svg);
   const Z = zoomView(svg, {cx, cy, R, from: [130, 320]});
   svg.append(txt(cx - 120, cy + R + 26, 'zink (metaal)', {size: 14, fill: '#9fb7cf'}), txt(cx + 90, cy + R + 26, 'oplossing', {size: 14, fill: '#9fb7cf'}));
   // micro: metaalrooster met vrije elektronen
@@ -682,16 +714,7 @@ function redoxViz(svg) {
     }
   }
   swim(swimmers, {cx, cy, R});
-  // Ladder: wie grijpt elektronen het hardst? (standaardreductiepotentiaal)
-  const Ey = E => 430 - (E + 1.8) / 2.8 * 320;
-  svg.append(txt(722, 64, 'Wie grijpt e⁻', {size: 15, weight: 700}), txt(722, 82, 'het hardst?', {size: 15, weight: 700}),
-    s('line', {x1: 664, y1: 432, x2: 664, y2: 104, stroke: '#ffd54a', 'stroke-width': 2.5, 'marker-end': 'url(#arrowGold)', opacity: .8}));
-  for (const [lbl, E, on] of [['Ag⁺/Ag', .80, false], ['Cu²⁺/Cu', .34, true], ['Zn²⁺/Zn', -.76, true], ['Al³⁺/Al', -1.66, false]]) {
-    const y = Ey(E);
-    svg.append(s('circle', {cx: 664, cy: y, r: on ? 6 : 4, fill: on ? '#ffd54a' : '#56708c'}),
-      txt(678, y - 2, lbl, {size: 14, weight: on ? 700 : 400, anchor: 'start', fill: on ? '#ffffff' : '#7f97ae'}),
-      txt(678, y + 15, `${E > 0 ? '+' : '−'}${fmt(Math.abs(E))} V`, {size: 12, anchor: 'start', fill: on ? '#ffd54a' : '#6c8197'}));
-  }
+  ladderSvg(svg);
 
   async function react() {
     const surface = lattice.filter(p => p.col === 0).sort((p, q) => Math.abs(p.y - cy) - Math.abs(q.y - cy));
@@ -706,8 +729,7 @@ function redoxViz(svg) {
       es.forEach(e => e.g.remove());
       cu.relabel('Cu');
       zn.minX = edge + 6 + zn.r;
-      fade(B.liquid, .55 - .09 * (k + 1), 700);
-      fade(copper, .22 * (k + 1), 700);
+      M.step(k + 1);
       await moveTo(zn, edge + 70 + Math.random() * 110, zn.y + (Math.random() - .5) * 60, 1000);
       zn.busy = false;
       swimmers.push(zn);
@@ -784,34 +806,13 @@ function balanceViz(svg, cfg) {
   }
   const groups = sp.map(() => { const g = s('g'); svg.append(g); return g; });
   const flabel = sp.map((x, k) => { const t = txt(colX[k], 268, '', {size: 17, weight: 700}); svg.append(t); return t; });
-
-  const elements = [...new Set(sp.flatMap(x => Object.keys(x.atoms)))];
-  const sum = (coef, side, f) => sp.reduce((acc, x, k) => acc + (x.side === side ? coef[k] * f(x) : 0), 0);
-  const rowsDef = [
-    ...elements.map(el => ({label: `${el}-atomen`, l: c => sum(c, 0, x => x.atoms[el] ?? 0), r: c => sum(c, 1, x => x.atoms[el] ?? 0)})),
-    sp.some(x => x.q) && {label: 'lading', l: c => sum(c, 0, x => x.q ?? 0), r: c => sum(c, 1, x => x.q ?? 0), fmt: v => (v > 0 ? `+${v}` : `${v}`)},
-    cfg.electrons && {label: 'e⁻ afgegeven ↔ opgenomen', l: c => c[cfg.electrons.give[0]] * cfg.electrons.give[1], r: c => c[cfg.electrons.take[0]] * cfg.electrons.take[1], gold: true},
-  ].filter(Boolean);
-  const y0 = 330, rowH = 34;
-  svg.append(s('rect', {x: 40, y: 290, width: 720, height: 22 + rowH * rowsDef.length + 10, rx: 12, fill: 'rgba(255,255,255,.04)'}),
-    txt(330, 306, 'links', {size: 12, fill: '#8aa3bb', anchor: 'end'}), txt(470, 306, 'rechts', {size: 12, fill: '#8aa3bb', anchor: 'start'}));
-  const rowEls = rowsDef.map((r, k) => {
-    const y = y0 + rowH * k;
-    const lv = txt(330, y, '', {size: 18, weight: 700, anchor: 'end', fill: r.gold ? '#ffd54a' : '#ffffff'});
-    const rv = txt(470, y, '', {size: 18, weight: 700, anchor: 'start', fill: r.gold ? '#ffd54a' : '#ffffff'});
-    const ic = txt(400, y, '', {size: 20, weight: 800});
-    svg.append(txt(60, y, r.label, {size: 15, anchor: 'start', fill: '#b8cadb'}), lv, rv, ic);
-    return {lv, rv, ic};
-  });
+  const T = tallyTable(svg, cfg, 290);
   if (cfg.legend) {
     let x = 60;
     for (const [lbl, col] of cfg.legend) {
       svg.append(s('g', {transform: `translate(${x} 470)`}, ball('', col, 8)), txt(x + 14, 475, lbl, {size: 13, anchor: 'start', fill: '#9fb7cf'}));
       x += 60;
     }
-  }
-  function rows(coef) {
-    return rowsDef.map(r => ({label: r.label, l: r.l(coef), r: r.r(coef), fmt: r.fmt ?? String})).map(r => ({...r, ok: r.l === r.r}));
   }
   function update(coef) {
     sp.forEach((x, k) => {
@@ -826,14 +827,45 @@ function balanceViz(svg, cfg) {
       }
       flabel[k].textContent = `${n} ${x.f}`;
     });
-    rows(coef).forEach((r, k) => {
-      rowEls[k].lv.textContent = r.fmt(r.l);
-      rowEls[k].rv.textContent = r.fmt(r.r);
-      rowEls[k].ic.textContent = r.ok ? '✓' : '≠';
-      rowEls[k].ic.setAttribute('fill', r.ok ? '#5fd38d' : '#ffb35c');
-    });
+    T.update(coef);
   }
-  return {update, rows};
+  return {update, rows: T.rows};
+}
+
+// Telling links ↔ rechts: atomen per soort, lading en elektronen. Bovenrand op y0.
+function tallyTable(svg, cfg, y0) {
+  const sp = cfg.species;
+  const elements = [...new Set(sp.flatMap(x => Object.keys(x.atoms)))];
+  const sum = (coef, side, f) => sp.reduce((acc, x, k) => acc + (x.side === side ? coef[k] * f(x) : 0), 0);
+  const rowsDef = [
+    ...elements.map(el => ({label: `${el}-atomen`, l: c => sum(c, 0, x => x.atoms[el] ?? 0), r: c => sum(c, 1, x => x.atoms[el] ?? 0)})),
+    sp.some(x => x.q) && {label: 'lading', l: c => sum(c, 0, x => x.q ?? 0), r: c => sum(c, 1, x => x.q ?? 0), fmt: v => (v > 0 ? `+${v}` : `${v}`)},
+    cfg.electrons && {label: 'e⁻ afgegeven ↔ opgenomen', l: c => c[cfg.electrons.give[0]] * cfg.electrons.give[1], r: c => c[cfg.electrons.take[0]] * cfg.electrons.take[1], gold: true},
+  ].filter(Boolean);
+  const rowH = 34;
+  svg.append(s('rect', {x: 40, y: y0, width: 720, height: 32 + rowH * rowsDef.length, rx: 12, fill: 'rgba(255,255,255,.05)'}),
+    txt(330, y0 + 16, 'links', {size: 12, fill: '#8aa3bb', anchor: 'end'}), txt(470, y0 + 16, 'rechts', {size: 12, fill: '#8aa3bb', anchor: 'start'}));
+  const rowEls = rowsDef.map((r, k) => {
+    const y = y0 + 40 + rowH * k;
+    const lv = txt(330, y, '', {size: 18, weight: 700, anchor: 'end', fill: r.gold ? '#ffd54a' : '#ffffff'});
+    const rv = txt(470, y, '', {size: 18, weight: 700, anchor: 'start', fill: r.gold ? '#ffd54a' : '#ffffff'});
+    const ic = txt(400, y, '', {size: 20, weight: 800});
+    svg.append(txt(60, y, r.label, {size: 15, anchor: 'start', fill: '#b8cadb'}), lv, rv, ic);
+    return {lv, rv, ic};
+  });
+  const rows = coef => rowsDef.map(r => ({label: r.label, l: r.l(coef), r: r.r(coef), fmt: r.fmt ?? String})).map(r => ({...r, ok: r.l === r.r}));
+  return {
+    height: 32 + rowH * rowsDef.length,
+    rows,
+    update(coef) {
+      rows(coef).forEach((r, k) => {
+        rowEls[k].lv.textContent = r.fmt(r.l);
+        rowEls[k].rv.textContent = r.fmt(r.r);
+        rowEls[k].ic.textContent = r.ok ? '✓' : '≠';
+        rowEls[k].ic.setAttribute('fill', r.ok ? '#5fd38d' : '#ffb35c');
+      });
+    },
+  };
 }
 
 const BAL_REDOX = {
