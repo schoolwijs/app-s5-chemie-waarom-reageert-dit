@@ -2,6 +2,7 @@
 // meet of het paneel moet scrollen, vangt JS-fouten op en maakt screenshots.
 // Gebruik:  node mockup/test/klik-test.mjs [toestel,...]      (bv. phone,chromebook; standaard alle 5)
 // Omgeving: CHROME=<pad naar Chrome>   OUT=<map voor screenshots>   (standaard: tijdelijke map)
+//           MODE=3d|2d   (standaard 3d: de three.js-weergave)
 import {spawn} from 'node:child_process';
 import {writeFileSync, mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -14,12 +15,13 @@ const out = process.env.OUT ?? join(tmpdir(), 'chemie-klik-test');
 mkdirSync(out, {recursive: true});
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9333;
+const MODE = process.env.MODE ?? '3d';
 const DEVICES = {digibord: [1920, 870], chromebook: [1366, 550], ipadL: [1024, 610], ipadP: [768, 870], phone: [390, 670]};
 const devs = onlyDevices ? onlyDevices.split(',') : Object.keys(DEVICES);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${out}/profile`,
-  '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', 'about:blank'], {stdio: 'ignore'});
+  '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--enable-unsafe-swiftshader', 'about:blank'], {stdio: 'ignore'});
 process.on('exit', () => chrome.kill());
 
 let targets;
@@ -57,7 +59,8 @@ const HELPERS = `window.__t = {
     const fr = document.getElementById('frame');
     return { panelOverflow: p.scrollHeight - p.clientHeight, screenOverflow: scr.scrollHeight - scr.clientHeight,
       vizH: Math.round(v.getBoundingClientRect().height), vizW: Math.round(v.getBoundingClientRect().width),
-      font: getComputedStyle(document.getElementById('app')).fontSize, scale: fr.style.transform };
+      font: getComputedStyle(document.getElementById('app')).fontSize, scale: fr.style.transform,
+      gl: !!document.querySelector('.viz3 canvas.gl') };
   },
 };`;
 
@@ -66,7 +69,7 @@ let run = 0;
 async function open(hash, dev) {
   const [w, h] = DEVICES[dev];
   await send('Emulation.setDeviceMetricsOverride', {width: Math.max(w + 40, 1280), height: h + 150, deviceScaleFactor: 1, mobile: false});
-  await send('Page.navigate', {url: `file://${file}?run=${++run}#${hash}:${dev}`});
+  await send('Page.navigate', {url: `file://${file}?run=${++run}#${hash}:${dev}:${MODE}`});
   await sleep(900);
   await ev(HELPERS);
 }
@@ -75,7 +78,7 @@ async function check(dev, name, shot = true) {
   results.push({dev, name, ...m});
   if (shot) {
     const r = await send('Page.captureScreenshot', {format: 'png'});
-    writeFileSync(`${out}/${dev}-${name}.png`, Buffer.from(r.result.data, 'base64'));
+    writeFileSync(`${out}/${MODE}-${dev}-${name}.png`, Buffer.from(r.result.data, 'base64'));
   }
 }
 const t = js => ev(`__t.${js}`);
@@ -120,7 +123,7 @@ for (const dev of devs) {
 console.log('\nOVERLOOP (panelOverflow > 0 = paneel moet scrollen; screenOverflow > 0 = scherm loopt over):');
 for (const r of results) {
   const flag = r.panelOverflow > 1 || r.screenOverflow > 1 ? '  <-- OVERLOOP' : '';
-  console.log(`${r.dev.padEnd(10)} ${r.name.padEnd(14)} paneel+${String(r.panelOverflow).padStart(4)} scherm+${String(r.screenOverflow).padStart(3)} tekening ${r.vizW}x${r.vizH} font ${r.font} ${r.scale}${flag}`);
+  console.log(`${r.dev.padEnd(10)} ${r.name.padEnd(14)} paneel+${String(r.panelOverflow).padStart(4)} scherm+${String(r.screenOverflow).padStart(3)} tekening ${r.vizW}x${r.vizH}${r.gl ? ' 3D' : ''} font ${r.font} ${r.scale}${flag}`);
 }
 console.log('\nFOUTEN:', errors.length ? errors : 'geen');
 console.log(`Screenshots: ${out}`);

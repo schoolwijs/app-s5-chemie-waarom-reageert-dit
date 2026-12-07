@@ -7,8 +7,9 @@
 <!--
   Wegwerp-mock-up. Drie concepten voor een Schoolwijs-oefenapp chemie (3de graad, Uitgebreide chemie):
   A · Volg de elektronen   B · Reageert het, en waarom?   C · Leerpad met 4 principes
-  Vaste voorbeelden, geen SDK, geen opslag. Alles staat in dit ene bestand.
+  Vaste voorbeelden, geen SDK, geen opslag.
   Directe link naar een scherm en toestel: index.html#B1:phone  (toestellen: digibord, chromebook, ipadL, ipadP, phone)
+  Weergave: standaard 3D (three.js, ./vendor/three.min.js + ./viz3d.js); 2D met index.html#B1:phone:2d. Zonder WebGL altijd 2D.
 -->
 <style>
   :root {
@@ -123,6 +124,16 @@
   .pill.now { background: #fbefc8; color: #7d5f08; }
   .note { font-size: .78em; color: var(--muted); margin: 0; }
 
+  /* 3D-tekening: een canvas (three.js) met daarover een scherpe SVG-laag, en soms een SVG-strook eronder */
+  .viz3 { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+  .viz3 .gl-host { position: relative; flex: 1; min-height: 0; }
+  .viz3 canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  .viz3 canvas.gl:active { cursor: grabbing; }
+  .viz3 .ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .viz3 .strip { flex: none; display: block; width: 100%; height: auto; max-height: 36%; }
+  .viz3 .hint3d { position: absolute; right: .7em; top: .5em; font-size: .7em; color: #7f97ae; pointer-events: none; }
+  @container app (max-width: 500px) { .viz3 .hint3d { display: none; } }
+
   /* svg */
   .viz .ball { transition: opacity .35s; }
   .viz .ball.dim { opacity: .12; }
@@ -164,6 +175,7 @@
       </select>
     </label>
     <span class="scale" id="scale"></span>
+    <nav class="tabs" id="modes" aria-label="Weergave"></nav>
   </div>
   <nav class="pills" id="pills" aria-label="Scherm"></nav>
 </header>
@@ -173,6 +185,8 @@
   </div>
 </div>
 
+<script src="vendor/three.min.js"></script>
+<script src="viz3d.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -426,10 +440,21 @@ const OK = '<b>Juist.</b> ', NOK = '<b>Niet helemaal.</b> ';
 
 function layout(label) {
   epoch++;
+  cleanup3();
   const svg = s('svg', {class: 'viz', viewBox: '0 0 800 500', role: 'img', 'aria-label': label});
   const panel = h('section', {class: 'panel'});
   app.replaceChildren(h('main', {class: 'screen'}, svg, panel));
   return {svg, panel};
+}
+
+// Kies per tekening de 2D-versie (SVG) of de 3D-versie (three.js). Beide hebben dezelfde API.
+const VIZ = {tug: [tugViz, tug3D], redox: [redoxViz, redox3D], mix: [mixViz, mix3D], shell: [shellViz, shell3D], balance: [balanceViz, balance3D]};
+function viz(svg, kind, ...args) {
+  const [f2, f3] = VIZ[kind];
+  if (state.mode !== '3d') return f2(svg, ...args);
+  const box = h('div', {class: 'viz viz3', role: 'img', 'aria-label': svg.getAttribute('aria-label')});
+  svg.replaceWith(box);
+  return f3(box, ...args);
 }
 
 function questionUI(panel, q) {
@@ -611,7 +636,7 @@ function screenTug(ctx, items = TUG_A, crumb = 'Volg de elektronen') {
     const W = EN[it.a] > EN[it.b] ? it.a : it.b, Lo = W === it.a ? it.b : it.a;
     const d = Math.abs(EN[it.a] - EN[it.b]);
     const {svg, panel} = layout(`${it.a} en ${it.b} trekken aan een elektronenpaar`);
-    const T = tugViz(svg, it.a, it.b);
+    const T = viz(svg, 'tug', it.a, it.b);
     T.wobble();
     const cr = items.length > 1 ? `${crumb} · paar ${i + 1} van ${items.length}` : crumb;
     questionUI(panel, {
@@ -741,7 +766,7 @@ function redoxViz(svg) {
 
 function screenRedox(ctx) {
   const {svg, panel} = layout('Zinkplaatje in een kopersulfaatoplossing, ingezoomd op het oppervlak');
-  const V = redoxViz(svg);
+  const V = viz(svg, 'redox');
   let played = false;
   const play = () => { if (!played) { played = true; V.react(); } };
   const kijk = ' Kijk: het plaatje wordt bruin van het koper en de oplossing verbleekt.';
@@ -898,7 +923,7 @@ const BAL_CH4 = {
 function screenBalance(ctx, cfg) {
   const {svg, panel} = layout('Atomen links en rechts van de pijl, met een telling');
   const coef = cfg.species.map(() => 1);
-  const V = balanceViz(svg, cfg);
+  const V = viz(svg, 'balance', cfg);
   V.update(coef);
   const outs = [];
   const stepper = k => {
@@ -1103,7 +1128,7 @@ function screenMix(ctx, keys, crumb = 'Reageert het?') {
   function run() {
     const sc = SCEN[keys[i]];
     const {svg, panel} = layout(`Bekerglas met ${sc.sol[0]} en ${sc.sol[1]}, ingezoomd op de ionen`);
-    const v = mixViz(svg, sc);
+    const v = viz(svg, 'mix', sc);
     questionUI(panel, {
       crumb: keys.length > 1 ? `${crumb} · proef ${i + 1} van ${keys.length}` : crumb,
       title: 'Reageert het?',
@@ -1130,7 +1155,7 @@ function screenNet(ctx) {
   function run() {
     const it = NET[i];
     const {svg, panel} = layout('Bekerglas na de reactie, ingezoomd op de ionen');
-    const v = mixViz(svg, SCEN[it.scen], {instant: true});
+    const v = viz(svg, 'mix', SCEN[it.scen], {instant: true});
     v.react();
     const struck = new Set(), mirrors = [];
     const join = list => list.flatMap((el, k) => (k ? [h('span', {class: 'op'}, '+'), el] : [el]));
@@ -1345,7 +1370,7 @@ function screenShells(ctx) {
   ];
   function example() {
     const {svg, panel} = layout('Schillenmodel van chloor');
-    const V = shellViz(svg, 'Cl');
+    const V = viz(svg, 'shell', 'Cl');
     infoUI(panel, {
       crumb: 'Station 1 · uitgewerkt voorbeeld', title: 'Kijk eerst: chloor',
       html: 'Cl heeft 17 elektronen: <b>2,8,7</b>. In de buitenschil ontbreekt er <b>1</b>.<br><br>1 elektron opnemen is veel makkelijker dan er 7 afgeven. Cl neemt er dus 1 op en wordt <b>Cl⁻</b> (2,8,8): een volle buitenschil.',
@@ -1356,7 +1381,7 @@ function screenShells(ctx) {
   function item(i) {
     const it = ITEMS[i];
     const {svg, panel} = layout(`Schillenmodel van ${it.sym}`);
-    const V = shellViz(svg, it.sym);
+    const V = viz(svg, 'shell', it.sym);
     questionUI(panel, {
       crumb: `Station 1 · Volle buitenschil · ${i + 1} van ${ITEMS.length}`, title: `Welk ion vormt ${it.sym}?`,
       prompt: `Kijk naar de buitenschil van ${it.sym}. Wat is de makkelijkste weg naar een volle buitenschil?`,
@@ -1393,7 +1418,8 @@ const CONCEPTS = {
 };
 const ORDER = ['A', 'B', 'C'];
 const DEVICES = {digibord: [1920, 870], chromebook: [1366, 550], ipadL: [1024, 610], ipadP: [768, 870], phone: [390, 670]};
-const state = {c: 'A', i: 0, device: 'chromebook'};
+const state = {c: 'A', i: 0, device: 'chromebook', mode: HAS_GL ? '3d' : '2d'};
+const hashOf = () => `#${state.c}${state.i + 1}:${state.device}:${state.mode}`;
 const $ = id => document.getElementById(id);
 
 function go(c, i) {
@@ -1405,13 +1431,17 @@ function go(c, i) {
   else { const nc = ORDER[(ORDER.indexOf(c) + 1) % ORDER.length]; ctx = {next: () => go(nc, 0), nextLabel: `Naar concept ${nc}`}; }
   ctx.goStation = n => go('C', n);
   renderNav();
-  history.replaceState(null, '', `#${c}${i + 1}:${state.device}`);
+  history.replaceState(null, '', hashOf());
   list[i][1](ctx);
 }
 function renderNav() {
   $('tabs').replaceChildren(...ORDER.map(c => h('button', {'aria-pressed': String(c === state.c), onclick: () => go(c, 0)}, CONCEPTS[c].name)));
   $('pills').replaceChildren(...CONCEPTS[state.c].screens.map(([name], i) =>
     h('button', {'aria-pressed': String(i === state.i), onclick: () => go(state.c, i)}, `${i + 1}. ${name}`)));
+  $('modes').replaceChildren(...['3d', '2d'].map(md => h('button', {
+    'aria-pressed': String(md === state.mode), disabled: md === '3d' && !HAS_GL, title: md === '3d' && !HAS_GL ? 'WebGL is niet beschikbaar' : null,
+    onclick: () => { state.mode = md; go(state.c, state.i); },
+  }, md.toUpperCase())));
 }
 function fit() {
   const [w, hh] = DEVICES[state.device];
@@ -1423,7 +1453,7 @@ function fit() {
 }
 $('device').addEventListener('change', e => {
   state.device = e.target.value;
-  history.replaceState(null, '', `#${state.c}${state.i + 1}:${state.device}`);
+  history.replaceState(null, '', hashOf());
   fit();
 });
 addEventListener('resize', fit);
@@ -1435,8 +1465,9 @@ addEventListener('keydown', e => {
   }
 });
 
-const m = location.hash.match(/^#([ABC])(\d)(?::(\w+))?/);
+const m = location.hash.match(/^#([ABC])(\d)(?::(\w+))?(?::(2d|3d))?/);
 if (m?.[3] && DEVICES[m[3]]) state.device = m[3];
+if (m?.[4] === '2d' || !HAS_GL) state.mode = '2d';
 $('device').value = state.device;
 fit();
 if (m && CONCEPTS[m[1]].screens[+m[2] - 1]) go(m[1], +m[2] - 1); else go('A', 0);
