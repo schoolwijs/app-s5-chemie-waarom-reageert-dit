@@ -82,6 +82,12 @@
   .opt.right { border-color: var(--green); background: var(--green-soft); }
   .opt.wrong { border-color: var(--red); background: var(--red-soft); }
   .opt.right-answer { border-color: var(--green); border-style: dashed; }
+  /* Op een telefoon: na het antwoorden verdwijnen de andere opties, zodat de uitleg en de knop passen. */
+  @container app (max-width: 500px) {
+    .crumb { display: none; }
+    .panel { padding: .7em .8em; gap: .45em; }
+    .options.done .opt:not(.right):not(.wrong):not(.right-answer) { display: none; }
+  }
   .opt:focus-visible, .btn:focus-visible, .tok:focus-visible, .stp-b:focus-visible, .station-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
   .feedback { font-size: .92em; line-height: 1.38; border-radius: .6em; padding: .55em .75em; }
   .feedback:empty { display: none; }
@@ -367,6 +373,7 @@ function swim(list, {cx, cy, R}) {
       if (d > lim) { x = cx + dx / d * lim; y = cy + dy / d * lim; p.vx *= -.6; p.vy *= -.6; }
       if (p.minX != null && x < p.minX) { x = p.minX; p.vx = Math.abs(p.vx); }
       if (p.maxX != null && x > p.maxX) { x = p.maxX; p.vx = -Math.abs(p.vx); }
+      if (p.maxY != null && y > p.maxY) p.vy = -Math.abs(p.vy) - .25; // zacht weg van het neerslag
       p.set(x, y);
     }
   });
@@ -440,6 +447,7 @@ function questionUI(panel, q) {
   function pick(o, b) {
     if (opts.dataset.done) return;
     opts.dataset.done = '1';
+    opts.classList.add('done');
     const ok = o.value === q.correct;
     buttons.forEach(x => { x.disabled = true; });
     b.classList.add(ok ? 'right' : 'wrong');
@@ -830,7 +838,7 @@ function balanceViz(svg, cfg) {
 
 const BAL_REDOX = {
   crumb: 'Volg de elektronen · boekhouden', title: 'Geen elektron gaat verloren',
-  prompt: 'Al geeft 3 elektronen af (Al → Al³⁺). Cu²⁺ neemt er 2 op (Cu²⁺ → Cu). Kies de coëfficiënten zodat er geen enkel elektron verdwijnt of uit het niets verschijnt.',
+  prompt: 'Al geeft 3 e⁻ af, Cu²⁺ neemt er 2 op. Kies de coëfficiënten: geen enkel elektron mag verdwijnen of opduiken.',
   species: [
     {f: 'Al', side: 0, atoms: {Al: 1}, q: 0, draw: () => ball('Al', ION['Al'].color, 17)},
     {f: 'Cu²⁺', side: 0, atoms: {Cu: 1}, q: 2, draw: () => ball('Cu²⁺', ION['Cu²⁺'].color, 17)},
@@ -838,11 +846,11 @@ const BAL_REDOX = {
     {f: 'Cu', side: 1, atoms: {Cu: 1}, q: 0, draw: () => ball('Cu', ION['Cu'].color, 17)},
   ],
   electrons: {give: [0, 3], take: [1, 2]},
-  hint: 'Al geeft er telkens 3 af, Cu²⁺ neemt er telkens 2 op. Het kleinste getal waar 3 én 2 in passen, is 6.',
+  hint: 'Zoek het kleinste getal waar 3 én 2 in passen.',
   okText: '6 elektronen gaan van 2 Al naar 3 Cu²⁺. Atomen, lading en elektronen kloppen: <b>2 Al + 3 Cu²⁺ → 2 Al³⁺ + 3 Cu</b>.',
 };
 const BAL_CH4 = {
-  crumb: '④ Niets verdwijnt', title: 'Maak de verbranding kloppend',
+  crumb: 'Station 4 · Niets verdwijnt', title: 'Maak de verbranding kloppend',
   prompt: 'Methaan verbrandt in zuurstof. Elk atoom dat links binnenkomt, moet je rechts terugvinden.',
   species: [
     {f: 'CH₄', side: 0, atoms: {C: 1, H: 4}, draw: () => molecule('CH4')},
@@ -903,7 +911,7 @@ function screenBalance(ctx, cfg) {
       fb.className = 'feedback nok';
       fb.innerHTML = !bad
         ? `${NOK}Alles klopt, maar het kan eenvoudiger: deel alle coëfficiënten door ${g}.`
-        : `${NOK}${bad.label} klopt nog niet: links ${bad.fmt(bad.l)}, rechts ${bad.fmt(bad.r)}. ${cfg.hint}`;
+        : `${NOK}${bad.label[0].toUpperCase() + bad.label.slice(1)} klopt nog niet: links ${bad.fmt(bad.l)}, rechts ${bad.fmt(bad.r)}. ${cfg.hint}`;
     }
   }
 }
@@ -964,7 +972,7 @@ function mixViz(svg, sc, {instant = false} = {}) {
 }
 function toWater(p) {
   p.relabel('H₂O');
-  p.sc = .75;
+  p.sc = 12 / p.r;
   p.set(p.x, p.y);
   p.g.style.opacity = .55;
   p.busy = false;
@@ -981,6 +989,8 @@ const REACT = {
     const A = v.parts.filter(p => p.label === ca), C = v.parts.filter(p => p.label === an);
     const n = Math.min(A.length, C.length), sites = [[], []];
     for (let row = 0; row < 2; row++) for (let col = 0; col < n; col++) sites[(row + col) % 2].push([v.cx - (n - 1) * 18 + col * 36, v.cy + v.R - 48 - row * 35]);
+    const latticeTop = v.cy + v.R - 48 - 35 - 22;
+    for (const p of v.parts) if (!A.slice(0, n).includes(p) && !C.slice(0, n).includes(p)) p.maxY = latticeTop - p.r;
     const cloud = s('rect', {x: v.B.x + 5, y: v.B.top + 2, width: v.B.w - 10, height: v.B.bottom - v.B.top - 6, rx: 8, fill: '#ffffff', opacity: 0});
     const layer = s('rect', {x: v.B.x + 7, y: v.B.bottom - 20, width: v.B.w - 14, height: 15, rx: 5, fill: '#f4f6f8', opacity: 0});
     v.B.g.append(cloud, layer);
@@ -1176,8 +1186,8 @@ function screenMap(ctx) {
   const {svg, panel} = layout('Leerpad met vier stations');
   svg.append(txt(40, 46, 'Van atoom tot reactie', {size: 22, weight: 800, anchor: 'start', fill: '#ffffff'}),
     txt(40, 70, 'vier principes, één pad', {size: 14, anchor: 'start', fill: '#8aa3bb'}));
-  const full = 'M60 445 C 100 400, 80 385, 120 385 C 220 385, 215 235, 315 235 C 415 235, 420 335, 520 335 C 620 335, 600 140, 680 140 C 720 140, 740 110, 765 90';
-  const done = 'M60 445 C 100 400, 80 385, 120 385 C 220 385, 215 235, 315 235';
+  const full = 'M120 385 C 220 385, 215 235, 315 235 C 415 235, 420 335, 520 335 C 620 335, 600 140, 680 140 C 720 140, 740 110, 765 90';
+  const done = 'M120 385 C 220 385, 215 235, 315 235';
   svg.append(s('path', {d: full, fill: 'none', stroke: '#1d3550', 'stroke-width': 16, 'stroke-linecap': 'round'}),
     s('path', {d: full, fill: 'none', stroke: '#3d6189', 'stroke-width': 2, 'stroke-dasharray': '2 10', 'stroke-linecap': 'round'}),
     s('path', {d: done, fill: 'none', stroke: '#ffd54a', 'stroke-width': 5, 'stroke-linecap': 'round', opacity: .75}));
@@ -1275,6 +1285,7 @@ function shellViz(svg, sym) {
       fade(rings[n - 1], 0, 500);
       core.setLabel(label);
       cfgT.textContent = el.shells.slice(0, -1).join(',');
+      cfgT.setAttribute('y', cy + radii[n - 2] + 42);
       rings[n - 2].setAttribute('stroke', '#ffd54a');
       rings[n - 2].setAttribute('stroke-width', 2);
       inner.filter(x => x.k === n - 2).forEach(x => { x.e.setAttribute('fill', '#ffd54a'); x.e.setAttribute('opacity', 1); });
@@ -1304,7 +1315,7 @@ function screenShells(ctx) {
     const {svg, panel} = layout('Schillenmodel van chloor');
     const V = shellViz(svg, 'Cl');
     infoUI(panel, {
-      crumb: '① Volle buitenschil · uitgewerkt voorbeeld', title: 'Kijk eerst: chloor',
+      crumb: 'Station 1 · uitgewerkt voorbeeld', title: 'Kijk eerst: chloor',
       html: 'Cl heeft 17 elektronen: <b>2,8,7</b>. In de buitenschil ontbreekt er <b>1</b>.<br><br>1 elektron opnemen is veel makkelijker dan er 7 afgeven. Cl neemt er dus 1 op en wordt <b>Cl⁻</b> (2,8,8): een volle buitenschil.',
       button: 'Probeer zelf', onClick: () => item(0),
     });
@@ -1315,7 +1326,7 @@ function screenShells(ctx) {
     const {svg, panel} = layout(`Schillenmodel van ${it.sym}`);
     const V = shellViz(svg, it.sym);
     questionUI(panel, {
-      crumb: `① Volle buitenschil · ${i + 1} van ${ITEMS.length}`, title: `Welk ion vormt ${it.sym}?`,
+      crumb: `Station 1 · Volle buitenschil · ${i + 1} van ${ITEMS.length}`, title: `Welk ion vormt ${it.sym}?`,
       prompt: `Kijk naar de buitenschil van ${it.sym}. Wat is de makkelijkste weg naar een volle buitenschil?`,
       options: it.options.map(([value, label]) => ({value, label})), correct: it.correct, oneCol: true,
       feedback: (v, ok) => (ok ? OK + it.ok : NOK + it.nok),
@@ -1342,10 +1353,10 @@ const CONCEPTS = {
   ]},
   C: {name: 'C · Leerpad', screens: [
     ['Kaart', screenMap],
-    ['① Buitenschil', screenShells],
-    ['② Wie trekt harder?', c => screenTug(c, [{a: 'H', b: 'O', type: 'polair'}], '② Wie trekt harder?')],
-    ['③ Drijfveer', c => screenMix(c, ['water'], '③ Drijfveer')],
-    ['④ Niets verdwijnt', c => screenBalance(c, BAL_CH4)],
+    ['Station 1 · Buitenschil', screenShells],
+    ['Station 2 · Wie trekt harder?', c => screenTug(c, [{a: 'H', b: 'O', type: 'polair'}], 'Station 2 · Wie trekt harder?')],
+    ['Station 3 · Drijfveer', c => screenMix(c, ['water'], 'Station 3 · Drijfveer')],
+    ['Station 4 · Niets verdwijnt', c => screenBalance(c, BAL_CH4)],
   ]},
 };
 const ORDER = ['A', 'B', 'C'];
