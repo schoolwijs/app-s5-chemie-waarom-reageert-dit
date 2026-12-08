@@ -47,6 +47,7 @@ function panelHead(head = {}) {
 /* ---------- een vraag met antwoordknoppen ---------- */
 function questionUI(panel, q) {
   panel.replaceChildren();
+  panel.classList.remove('answered');
   panel.scrollTop = 0;
   const opts = h('div', {class: 'options' + (q.oneCol ? ' one' : '')});
   const fb = h('div', {class: 'feedback', role: 'status', 'aria-live': 'polite'});
@@ -63,6 +64,7 @@ function questionUI(panel, q) {
     if (opts.dataset.done) return;
     opts.dataset.done = '1';
     opts.classList.add('done');
+    panel.classList.add('answered');
     const res = q.feedback(o.value), ok = o.value === q.correct;
     buttons.forEach(x => { x.disabled = true; });
     b.classList.add(ok ? 'right' : 'wrong');
@@ -170,6 +172,7 @@ const SCREEN = {
     }
     function doCheck() {
       const r = step.check([...struck]);
+      panel.classList.add('answered');
       if (first) {
         first = false; firstOk = r.ok;
         R.record(step, {correct: r.ok, response: [...struck].join(', ') || '(niets geschrapt)', errorType: r.errorType, ms: Math.round(performance.now() - shown)});
@@ -221,6 +224,7 @@ const SCREEN = {
     }
     function doCheck() {
       const r = step.check(coef);
+      panel.classList.add('answered');
       if (first) {
         first = false; firstOk = r.ok;
         R.record(step, {correct: r.ok, response: Chemie.klopEq(eq, coef), errorType: r.errorType, ms: Math.round(performance.now() - shown)});
@@ -316,18 +320,30 @@ function showMap({stations, onPick, onView, view}) {
 }
 
 /* ---------- het einde van een reeks ---------- */
+// Breek een naam in regels van ongeveer n tekens (voor SVG-tekst).
+function wrapWords(text, n) {
+  const out = [];
+  for (const w of text.split(' ')) {
+    if (out.length && (out.at(-1) + ' ' + w).length <= n) out[out.length - 1] += ' ' + w;
+    else out.push(w);
+  }
+  return out;
+}
 function showEnd({right, count, perStation, milestones, label, onMap}) {
   const {svg, panel} = layout('Resultaat per station');
   const list = Object.entries(perStation);
   svg.append(txt(400, 70, `${right} van de ${count}`, {size: 40, weight: 800, fill: '#ffffff'}),
     txt(400, 100, 'juist bij de eerste poging', {size: 16, fill: PAL.soft}));
+  const gapX = Math.min(150, 720 / list.length);
   list.forEach(([key, r], i) => {
-    const S = Chemie.STATION_BY[key], x = 400 + (i - (list.length - 1) / 2) * 140, y = 290, f = r.right / r.total;
+    const S = Chemie.STATION_BY[key], x = 400 + (i - (list.length - 1) / 2) * gapX, y = 290, f = r.right / r.total;
+    const lines = wrapWords(S.naam, 16);
     const g = s('g', {transform: `translate(${x} ${y})`});
     g.append(s('circle', {r: 52, fill: '#1a1650', stroke: PAL.faint, 'stroke-width': 8}),
       s('circle', {r: 52, fill: 'none', stroke: f >= .8 ? PAL.ok : PAL.gold, 'stroke-width': 8, 'stroke-linecap': 'round',
         'stroke-dasharray': `${(2 * Math.PI * 52 * f).toFixed(1)} 999`, transform: 'rotate(-90)'}),
-      stationIcon(S.icon), txt(0, 84, S.naam, {size: 14, weight: 700}), txt(0, 104, `${r.right} van ${r.total}`, {size: 13, fill: PAL.soft}));
+      stationIcon(S.icon), ...lines.map((l, j) => txt(0, 84 + j * 17, l, {size: 14, weight: 700})),
+      txt(0, 88 + lines.length * 17, `${r.right} van ${r.total}`, {size: 13, fill: PAL.soft}));
     svg.append(g);
   });
   const weak = list.filter(([, r]) => r.right / r.total < .8).sort((a, b) => a[1].right / a[1].total - b[1].right / b[1].total)[0];
@@ -336,7 +352,7 @@ function showEnd({right, count, perStation, milestones, label, onMap}) {
   panel.append(panelHead({crumb: label}), h('h1', {}, 'Klaar!'),
     h('p', {class: 'prompt', html: `Je had <b>${right} van de ${count}</b> vragen juist bij de eerste poging. ${tip}`}),
     ...milestones.map(m => h('p', {class: 'milestone'}, h('span', {class: 'medal', 'aria-hidden': 'true'}, '★'), ` Mijlpaal: ${m}`)),
-    onMap ? h('button', {class: 'btn', onclick: onMap}, 'Terug naar de kaart') : null);
+    ...(onMap ? [h('button', {class: 'btn', onclick: onMap}, 'Terug naar de kaart')] : []));
 }
 
 /* ---------- oplosbaarheidstabel (over de app heen) ---------- */

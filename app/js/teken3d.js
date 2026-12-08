@@ -926,8 +926,8 @@ function balance3D(viz, eq) {
   const stripH = T.height + 36;
   legendRow(F.strip, eq, 60, T.height + 22);
   F.strip.setAttribute('viewBox', `0 0 800 ${stripH}`);
-  const st = stage3(F.host, {fit: [8.2, 4.7], dir: [0, .38, 1], sway: .3});
-  st.root.position.y = -.35;
+  const st = stage3(F.host, {fit: [8.2, 5.5], dir: [0, .38, 1], sway: .3});
+  st.root.position.y = .1;
   const steel = mat3('#d4d8ee', {metal: .6, rough: .25}), brass = mat3('#e0b85e', {metal: .6, rough: .3});
   const base = new THREE.Mesh(new THREE.CylinderGeometry(.9, 1.05, .16, 40), steel);
   base.position.y = -2.45;
@@ -973,6 +973,11 @@ function balance3D(viz, eq) {
       p.load.rotation.y += .004 * dt;
     }
   });
+  // één schaal voor alle deeltjes: hetzelfde atoom is links en rechts even groot
+  const radiusOf = f => Math.max(...Chemie.spec(f).atoms.map(([, x, y, z, r]) => Math.hypot(x, y, z) + r));
+  const Rmax = Math.max(...eq.species.map(x => radiusOf(x.f)));
+  const perSide = Math.max(...[0, 1].map(s0 => eq.species.filter(x => x.side === s0).length));
+  const sc = Math.min(.62, (perSide > 2 ? .22 : .3) / Rmax);
   const side = (coef, s0, f) => eq.species.reduce((acc, x, k) => acc + (x.side === s0 ? coef[k] * f(x) : 0), 0);
   const fmtM = m => m.toFixed(1).replace('.', ',');
   function update(coef) {
@@ -982,7 +987,7 @@ function balance3D(viz, eq) {
       const gap = Math.min(1.2, 2.3 / ks.length);
       ks.forEach((k, j) => {
         const cx = (j - (ks.length - 1) / 2) * gap, n = coef[k];
-        const one = build3(eq.species[k].f).userData.r, sc = Math.min(.62, (ks.length > 2 ? .22 : .3) / one), step = 2 * one * sc + .04;
+        const one = radiusOf(eq.species[k].f), step = 2 * Rmax * sc + .04;
         for (let i = 0; i < n; i++) {
           const layer = Math.floor(i / 4), c = i % 4;
           const m = build3(eq.species[k].f, sc);

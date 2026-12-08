@@ -33,10 +33,13 @@
     height: 100vh; height: 100dvh; padding: 1rem; display: grid; gap: 1rem;
     grid-template: minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 1fr);
   }
+  /* Middelgroot (iPad liggend): het paneel krijgt wat meer breedte. */
+  @media (min-width: 801px) and (max-width: 1200px) { main.screen { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
   @media (max-width: 800px) {
     main.screen { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: .6rem; padding: .6rem; }
     .panel { max-height: 66vh; max-height: 66dvh; }
   }
+  @media (max-width: 500px) { .panel { max-height: 70vh; max-height: 70dvh; } }
 
   /* ---------- de tekening: een donker nachtlab ---------- */
   .viz {
@@ -124,17 +127,20 @@
     h1 { font-size: 1.1rem; }
     .options.done .opt:not(.right):not(.wrong):not(.right-answer) { display: none; }
     .principle { display: none; }
+    /* na het antwoorden: de uitleg herhaalt de vraag, zo blijven uitleg en knop in beeld */
+    .panel.answered .prompt { display: none; }
+    .row .btn { padding: .45rem .9rem; }
   }
 
   /* vergelijkingen: schrappen en kloppend maken */
   .eq { display: grid; gap: .3rem; }
   .eq-side { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; }
   .eq-arrow { font-size: 1.25rem; color: var(--brand); line-height: 1; padding-left: .3rem; font-weight: 800; }
-  .stp { display: inline-flex; align-items: center; gap: .15rem; background: var(--soft); border: 1px solid var(--line); border-radius: .65rem; padding: .15rem; }
-  .stp-b { width: 2.6rem; height: 2.6rem; border-radius: .5rem; border: 1px solid var(--line); background: #fff; cursor: pointer; font-weight: 800; color: var(--brand-dark); }
+  .stp { display: inline-flex; align-items: center; gap: .1rem; background: var(--soft); border: 1px solid var(--line); border-radius: .65rem; padding: .15rem; }
+  .stp-b { width: 2.3rem; height: 2.6rem; border-radius: .5rem; border: 1px solid var(--line); background: #fff; cursor: pointer; font-weight: 800; color: var(--brand-dark); }
   .stp-b:hover { background: var(--brand-soft); }
   .stp-v { min-width: 1.1rem; text-align: center; font-weight: 800; font-size: 1.2rem; color: var(--brand-dark); }
-  .stp-f { font-weight: 700; padding: 0 .4rem 0 .15rem; }
+  .stp-f { font-weight: 700; padding: 0 .35rem 0 .1rem; }
   .eqline { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
   .tok { border: 2px solid var(--line); background: var(--soft); border-radius: .55rem; padding: .3rem .55rem; min-height: 2.6rem; min-width: 2.6rem; cursor: pointer; font-weight: 700; }
   .tok:hover:not(.static) { border-color: var(--brand); }

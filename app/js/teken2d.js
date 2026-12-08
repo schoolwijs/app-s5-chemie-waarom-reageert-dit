@@ -281,7 +281,7 @@ function ladderSvg(svg, sc) {
 function redoxGroups(sc, nIons) {
   return Math.max(1, Math.min(3, Math.floor(5 / sc.a), Math.floor(nIons / sc.b)));
 }
-const redoxBanner = sc => (sc.reacts ? `${Chemie.halfOx(sc.metal)}      ${Chemie.halfRed(sc.ion)}` : `Geen reactie: ${sc.ion} grijpt zwakker dan ${Chemie.koppel(sc.metal).ox}`);
+const redoxBanner = sc => (sc.reacts ? `oxidatie: ${Chemie.halfOx(sc.metal)}   ·   reductie: ${Chemie.halfRed(sc.ion)}` : `Geen reactie: ${sc.ion} grijpt zwakker dan ${Chemie.koppel(sc.metal).ox}`);
 
 function redoxViz(svg, sc) {
   const cx = 445, cy = 250, R = 190, edge = cx - 75;
@@ -568,12 +568,14 @@ function balanceViz(svg, eq) {
     const l = ks(side);
     for (let j = 1; j < l.length; j++) svg.append(txt((colX[l[j - 1]] + colX[l[j]]) / 2, molY + 8, '+', {size: 26, fill: PAL.soft, weight: 700}));
   }
-  const cellW = Math.min(46, 300 / Math.max(ks(0).length, ks(1).length) / 3);
+  const cellW = Math.min(54, 330 / Math.max(ks(0).length, ks(1).length) / 3);
   const groups = sp.map(() => { const g = s('g'); svg.append(g); return g; });
   const flabel = sp.map((x, k) => { const t = txt(colX[k], y0 - 14, '', {size: 17, weight: 700}); svg.append(t); return t; });
   const T = tallyTable(svg, eq, y0, rowH);
   legendRow(svg, eq, 60, 484);
-  const scaleOf = f => { const R = Math.max(...Chemie.spec(f).atoms.map(([, x, y, z, r]) => Math.hypot(x, y) + r)); return Math.min(24, cellW * .46 / R); };
+  // één schaal voor alle deeltjes: hetzelfde atoom is links en rechts even groot
+  const Rmax = Math.max(...sp.map(x => Math.max(...Chemie.spec(x.f).atoms.map(([, ax, ay, , r]) => Math.hypot(ax, ay) + r))));
+  const scaleOf = () => Math.min(26, cellW * .5 / Rmax);
   function update(coef) {
     sp.forEach((x, k) => {
       const n = coef[k], cols = Math.min(3, n), rows = Math.ceil(n / 3), cell = cellW, sc = scaleOf(x.f);

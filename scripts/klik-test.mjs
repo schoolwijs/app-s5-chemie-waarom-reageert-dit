@@ -5,7 +5,7 @@
 //   3. kaart:   los geopend (zonder SDK): kaart, 3D/2D-schakelaar, terug naar de kaart.
 // Op elk scherm meet de test of het paneel of de pagina moet scrollen.
 // Gebruik:  node scripts/klik-test.mjs [alles,reeks,kaart] [toestel,...]
-// Omgeving: CHROME=<pad naar Chrome>   OUT=<map voor screenshots>
+// Omgeving: CHROME=<pad naar Chrome>   OUT=<map voor screenshots>   STATIONS=<stations voor deel 2>   SHOT_FAIL=1
 import {spawn} from 'node:child_process';
 import {writeFileSync, mkdirSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -22,6 +22,7 @@ const PORT = 9334;
 const DEVICES = {digibord: [1920, 870], chromebook: [1366, 550], ipadL: [1024, 610], ipadP: [768, 870], phone: [390, 670]};
 const parts = (onlyParts ?? 'alles,reeks,kaart').split(',');
 const devs = onlyDevices ? onlyDevices.split(',') : Object.keys(DEVICES);
+const REEKS = process.env.STATIONS ?? 'drijfveer,elektronen,boekhouden'; // stations voor deel 2
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const problems = [];
 const fail = msg => { problems.push(msg); console.log('  ✗ ' + msg); };
@@ -135,7 +136,10 @@ async function open(dev, query = '', {rm = false} = {}) {
 const t = js => ev(`__t.${js}`);
 async function check(where, {shot = null, strict = true} = {}) {
   const m = await t('measure()');
-  if (strict && m.panel > 1) fail(`${where}: paneel scrolt ${m.panel}px ("${m.title}")`);
+  if (strict && m.panel > 1) {
+    fail(`${where}: paneel scrolt ${m.panel}px ("${m.title}")`);
+    if (!shot && process.env.SHOT_FAIL) shot = 'fout-' + where.replace(/[^a-z0-9-]+/gi, '_');
+  }
   if (m.page > 1) fail(`${where}: pagina scrolt ${m.page}px`);
   if (m.vizH < 120) fail(`${where}: tekening maar ${m.vizH}px hoog`);
   if (shot) {
@@ -192,13 +196,13 @@ if (parts.includes('reeks')) {
   for (const view of ['3d', '2d']) {
     for (const dev of devs) {
       if (view === '2d' && !['chromebook', 'phone'].includes(dev)) continue;
-      const tag = `${view}-${dev}`;
+      const tag = `${view}-${dev}${process.env.STATIONS ? '-' + REEKS.split(',').map(x => x.slice(0, 4)).join('') : ''}`;
       await open(dev);
       await ev('localStorage.clear()');
-      await open(dev, `sdk=learner&assign=1&count=7&stations=drijfveer,elektronen,boekhouden`);
+      await open(dev, `sdk=learner&assign=1&count=7&stations=${REEKS}`);
       if (view === '2d') { await ev(`__chemie.App.view = '2d'`); }
       // start opnieuw in de gekozen weergave (de opdracht begint meteen)
-      await ev(`App.view = '${view}'; App.data.seen = {}; startSeries({stations: ['drijfveer', 'elektronen', 'boekhouden'], count: 7, key: 'opdracht', label: 'Opdracht'})`);
+      await ev(`App.view = '${view}'; App.data.seen = {}; startSeries({stations: ${JSON.stringify(REEKS.split(','))}, count: 7, key: 'opdracht', label: 'Opdracht'})`);
       await ev('__swlog.length = 0');
       let q = 0, shots = 0, guard = 0;
       while (guard++ < 60) {
