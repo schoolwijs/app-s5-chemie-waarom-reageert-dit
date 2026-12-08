@@ -8,6 +8,8 @@ const KEY = 'voortgang', LOCAL = 'chemie-waarom-reageert-dit:';
 const STATION_KEYS = Chemie.STATIONS.map(st => st.key);
 const fresh = () => ({v: 1, seen: {}, wrong: [], streak: {}, ms: {}, best: {}, played: {}, view: null});
 const cut = (x, n = 200) => { const t = String(x ?? ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+// De versie die ook het beheer van Schoolwijs toont. Zonder Schoolwijs: geen versie.
+const appVersion = () => (App.standalone ? null : App.ctx.app?.version ?? null);
 
 // Elke SDK-oproep apart beveiligd: een fout in Schoolwijs mag het oefenen nooit stoppen.
 function safe(fn, fallback = null) {
@@ -60,7 +62,7 @@ function showMapScreen() {
   const nxt = list.findIndex(st => st.status !== 'beheerst');
   if (nxt >= 0) list[nxt].next = true;
   showMap({
-    stations: list, view: App.view,
+    stations: list, view: App.view, version: appVersion(),
     onPick: i => (i < 5
       ? startSeries({stations: [STATION_KEYS[i]], count: 10, key: STATION_KEYS[i], label: `Station ${i + 1} · ${Chemie.STATIONS[i].naam}`})
       : startSeries({stations: STATION_KEYS, count: 15, minLevel: 2, key: 'eindproef', label: 'Eindproef'})),
@@ -158,7 +160,7 @@ async function endSeries(run) {
     await Promise.all(run.sent);
   } : null;
   showEnd({right: run.right, count: run.count, perStation: run.perStation, milestones: run.milestones, label: run.label,
-    onMap: App.ctx.assignment ? null : showMapScreen, onDone});
+    onMap: App.ctx.assignment ? null : showMapScreen, onDone, version: appVersion()});
 }
 
 /* ---------- opstarten ---------- */

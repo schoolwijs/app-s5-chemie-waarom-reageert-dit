@@ -303,7 +303,10 @@ function showExample(station, onDone, exit) {
 }
 
 /* ---------- de kaart ---------- */
-function showMap({stations, onPick, onView, view}) {
+// De versie, klein in een hoek. Enkel binnen Schoolwijs (zonder Schoolwijs is `version` leeg).
+const versionTag = version => (version ? h('span', {class: 'version'}, `Versie ${version}`) : '');
+
+function showMap({stations, onPick, onView, view, version}) {
   const {svg, panel} = layout('Leerpad met vijf stations en een eindproef');
   mapViz(svg, stations, onPick);
   const PILL = {nieuw: 'Nieuw', bezig: 'Bezig', beheerst: 'Beheerst'};
@@ -316,7 +319,7 @@ function showMap({stations, onPick, onView, view}) {
         type: 'button', 'aria-pressed': String(md === view), disabled: md === '3d' && !HAS_GL,
         title: md === '3d' ? (HAS_GL ? 'Ruimtelijk, draai met je vinger of muis' : 'WebGL is niet beschikbaar') : 'Plat en licht: voor trage toestellen',
         onclick: () => onView(md),
-      }, md.toUpperCase())))));
+      }, md.toUpperCase()))), versionTag(version)));
 }
 
 /* ---------- het einde van een reeks ---------- */
@@ -331,7 +334,7 @@ function wrapWords(text, n) {
 }
 // onDone (binnen Schoolwijs): de knop Klaar rondt af; daarna toont Schoolwijs zijn resultaatkaart.
 // onMap: terug naar de kaart, zonder Schoolwijs meteen, binnen Schoolwijs pas na Klaar. Niet bij een opdracht.
-function showEnd({right, count, perStation, milestones, label, onMap, onDone}) {
+function showEnd({right, count, perStation, milestones, label, onMap, onDone, version}) {
   const {svg, panel} = layout('Resultaat per station');
   const list = Object.entries(perStation);
   svg.append(txt(400, 70, `${right} van de ${count}`, {size: 40, weight: 800, fill: '#ffffff'}),
@@ -361,6 +364,7 @@ function showEnd({right, count, perStation, milestones, label, onMap, onDone}) {
     }}, 'Klaar');
     row.append(done);
   } else if (onMap) row.append(mapBtn());
+  row.append(versionTag(version));
   panel.append(panelHead({crumb: label}), h('h1', {}, 'Einde van de reeks'),
     h('p', {class: 'prompt', html: `Je had <b>${right} van de ${count}</b> vragen juist bij de eerste poging. ${tip}`}),
     ...milestones.map(m => h('p', {class: 'milestone'}, h('span', {class: 'medal', 'aria-hidden': 'true'}, '★'), ` Mijlpaal: ${m}`)),
