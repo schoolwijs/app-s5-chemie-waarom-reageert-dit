@@ -138,5 +138,8 @@
       "max": 30,
       "default": 10
     }
+  },
+  "source": {
+    "repo": "https://github.com/schoolwijs/app-s5-chemie-waarom-reageert-dit"
   }
 }
