@@ -1,8 +1,9 @@
 // Klik-test voor de app, in headless Chrome via het DevTools-protocol.
 //   1. alles:   elke vraag uit elk station (2D en 3D), juist én fout beantwoord, zonder animatie.
 //   2. reeks:   een opdracht via een nagemaakte Schoolwijs-SDK, met animaties, op elk toestel.
-//               Controleert: één antwoord per vraagstap, sleutels uit het manifest, complete precies één keer.
+//               Controleert: één antwoord per vraagstap, sleutels uit het manifest, complete precies één keer, pas na Klaar.
 //   3. kaart:   los geopend (zonder SDK): kaart, 3D/2D-schakelaar, terug naar de kaart.
+//               Daarna vrij oefenen met de SDK: Klaar rondt af, dan terug naar de kaart.
 // Op elk scherm meet de test of het paneel of de pagina moet scrollen.
 // Gebruik:  node scripts/klik-test.mjs [alles,reeks,kaart] [toestel,...]
 // Omgeving: CHROME=<pad naar Chrome>   OUT=<map voor screenshots>   STATIONS=<stations voor deel 2>   SHOT_FAIL=1
@@ -226,6 +227,11 @@ if (parts.includes('reeks')) {
       }
       await sleep(400);
       await check(`${tag} einde`, {shot: `${tag}-einde`, strict: false});
+      // Afronden pas met Klaar; bij een opdracht daarna geen knop naar de kaart.
+      if ((await ev(`__swlog.filter(x => x[0] === 'complete').length`)) !== 0) fail(`${tag}: complete vóór Klaar`);
+      await t("btn(['Klaar'])");
+      await sleep(300);
+      if ((await t('btns()')).length) fail(`${tag}: na Klaar nog knoppen: ${(await t('btns()')).join(' | ')}`);
       const log = await ev('__swlog');
       const answers = log.filter(x => x[0] === 'answer').map(x => x[1]);
       const completes = log.filter(x => x[0] === 'complete');
@@ -280,6 +286,23 @@ if (parts.includes('kaart')) {
     await ev(`closeOverlay()`);
     flushErrors(`kaart ${dev}`);
   }
+  // Vrij oefenen binnen Schoolwijs: na een reeks rondt Klaar af en dan kan je terug naar de kaart.
+  const dev = devs[0];
+  await open(dev);
+  await ev('localStorage.clear()');
+  await open(dev, 'sdk=learner');
+  if ((await t('where()')) !== 'kaart') fail(`vrij ${dev}: start niet op de kaart`);
+  await check(`vrij ${dev} kaart`, {shot: `vrij-kaart-${dev}`, strict: false});
+  await ev(`__swlog.length = 0; endSeries({right: 1, count: 1, perStation: {}, milestones: [], label: 'Test', key: 'test', sent: []})`);
+  await sleep(200);
+  if ((await t('btns()')).join('|') !== 'Klaar') fail(`vrij ${dev}: eindscherm toont ${(await t('btns()')).join(' | ')}`);
+  await t("btn(['Klaar'])");
+  await sleep(300);
+  if ((await ev(`__swlog.filter(x => x[0] === 'complete').length`)) !== 1) fail(`vrij ${dev}: complete niet precies één keer`);
+  await t("btn(['Terug naar de kaart'])");
+  if ((await t('where()')) !== 'kaart') fail(`vrij ${dev}: na Klaar niet terug naar de kaart`);
+  flushErrors(`vrij ${dev}`);
+  console.log(`vrij ${dev}: Klaar en terug naar de kaart`);
 }
 
 console.log(problems.length ? `\n${problems.length} problemen` : '\nGeen problemen.');

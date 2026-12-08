@@ -150,11 +150,15 @@ async function endSeries(run) {
   const d = App.data, f = run.right / run.count;
   d.best[run.key] = Math.max(d.best[run.key] ?? 0, f);
   save();
+  // Binnen Schoolwijs rondt de leerling af met Klaar: pas dan komt de resultaatkaart van Schoolwijs over het eindscherm.
+  // Afronden gebeurt pas als alle antwoorden verstuurd zijn.
+  const onDone = App.sw ? async () => {
+    await Promise.all(run.sent);
+    send(run, 'complete', {score: run.right, max: run.count});
+    await Promise.all(run.sent);
+  } : null;
   showEnd({right: run.right, count: run.count, perStation: run.perStation, milestones: run.milestones, label: run.label,
-    onMap: App.standalone ? showMapScreen : null});
-  // Pas afronden als alle antwoorden verstuurd zijn; daarna toont Schoolwijs zijn eigen resultaatkaart.
-  await Promise.all(run.sent);
-  send(run, 'complete', {score: run.right, max: run.count});
+    onMap: App.ctx.assignment ? null : showMapScreen, onDone});
 }
 
 /* ---------- opstarten ---------- */

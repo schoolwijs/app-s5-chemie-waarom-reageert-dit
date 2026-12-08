@@ -329,7 +329,9 @@ function wrapWords(text, n) {
   }
   return out;
 }
-function showEnd({right, count, perStation, milestones, label, onMap}) {
+// onDone (binnen Schoolwijs): de knop Klaar rondt af; daarna toont Schoolwijs zijn resultaatkaart.
+// onMap: terug naar de kaart, zonder Schoolwijs meteen, binnen Schoolwijs pas na Klaar. Niet bij een opdracht.
+function showEnd({right, count, perStation, milestones, label, onMap, onDone}) {
   const {svg, panel} = layout('Resultaat per station');
   const list = Object.entries(perStation);
   svg.append(txt(400, 70, `${right} van de ${count}`, {size: 40, weight: 800, fill: '#ffffff'}),
@@ -349,10 +351,20 @@ function showEnd({right, count, perStation, milestones, label, onMap}) {
   const weak = list.filter(([, r]) => r.right / r.total < .8).sort((a, b) => a[1].right / a[1].total - b[1].right / b[1].total)[0];
   const tip = weak ? `Oefen nog eens <b>${Chemie.STATION_BY[weak[0]].naam}</b>: de vragen die fout gingen, komen dan eerst terug.`
     : 'Knap! Alles zit goed. Probeer ook de andere stations, of alles door elkaar.';
-  panel.append(panelHead({crumb: label}), h('h1', {}, 'Klaar!'),
+  const mapBtn = () => h('button', {class: 'btn', onclick: onMap}, 'Terug naar de kaart');
+  const row = h('div', {class: 'end-row'});
+  if (onDone) {
+    const done = h('button', {class: 'btn', onclick: async () => {
+      done.disabled = true;
+      await onDone();
+      done.replaceWith(...(onMap ? [mapBtn()] : []));
+    }}, 'Klaar');
+    row.append(done);
+  } else if (onMap) row.append(mapBtn());
+  panel.append(panelHead({crumb: label}), h('h1', {}, 'Einde van de reeks'),
     h('p', {class: 'prompt', html: `Je had <b>${right} van de ${count}</b> vragen juist bij de eerste poging. ${tip}`}),
     ...milestones.map(m => h('p', {class: 'milestone'}, h('span', {class: 'medal', 'aria-hidden': 'true'}, '★'), ` Mijlpaal: ${m}`)),
-    ...(onMap ? [h('button', {class: 'btn', onclick: onMap}, 'Terug naar de kaart')] : []));
+    row);
 }
 
 /* ---------- oplosbaarheidstabel (over de app heen) ---------- */
