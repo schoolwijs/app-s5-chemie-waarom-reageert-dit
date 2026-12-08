@@ -26,43 +26,75 @@
   "skills": {
     "elektronenverdeling": {
       "label": "Elektronen over de schillen verdelen",
-      "goals": []
+      "goals": [
+        "so3:09-01-06",
+        "so3:09-02-06"
+      ]
     },
     "ionlading": {
       "label": "Ionlading voorspellen met de buitenschil",
-      "goals": []
+      "goals": [
+        "so3:09-01-06",
+        "so3:09-02-06"
+      ]
     },
     "elektronegativiteit": {
       "label": "Elektronegativiteit vergelijken",
-      "goals": []
+      "goals": [
+        "so3:09-01-09",
+        "so3:09-02-07"
+      ]
     },
     "bindingstype": {
       "label": "Bindingstype bepalen met ΔEN",
-      "goals": []
+      "goals": [
+        "so3:09-01-09",
+        "so3:09-02-07"
+      ]
     },
     "drijfveer": {
       "label": "Voorspellen of ionen reageren, en waarom",
-      "goals": []
+      "goals": [
+        "so3:09-01-01",
+        "so3:09-02-01",
+        "so3:09-01-12",
+        "so3:09-02-09"
+      ]
     },
     "netto-ionen": {
       "label": "Netto-ionenvergelijking opstellen",
-      "goals": []
+      "goals": [
+        "so3:09-01-12",
+        "so3:09-02-09"
+      ]
     },
     "redox-richting": {
       "label": "Voorspellen of een redoxreactie doorgaat",
-      "goals": []
+      "goals": [
+        "so3:09-01-12",
+        "so3:09-02-09"
+      ]
     },
     "redox-benoemen": {
       "label": "Oxidatie en reductie benoemen",
-      "goals": []
+      "goals": [
+        "so3:09-01-12",
+        "so3:09-02-09"
+      ]
     },
     "kloppend-atomen": {
       "label": "Reactievergelijking kloppend maken",
-      "goals": []
+      "goals": [
+        "so3:09-01-02",
+        "so3:09-02-02"
+      ]
     },
     "kloppend-lading": {
       "label": "Redoxvergelijking kloppend maken (lading en elektronen)",
-      "goals": []
+      "goals": [
+        "so3:09-01-12",
+        "so3:09-02-09"
+      ]
     }
   },
   "errorTypes": {
