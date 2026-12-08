@@ -1,0 +1,1476 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock-up · Waarom reageert dit? (chemie, 3de graad)</title>
+<!--
+  Wegwerp-mock-up. Drie concepten voor een Schoolwijs-oefenapp chemie (3de graad, Uitgebreide chemie):
+  A · Volg de elektronen   B · Reageert het, en waarom?   C · Leerpad met 4 principes
+  Vaste voorbeelden, geen SDK, geen opslag.
+  Directe link naar een scherm en toestel: index.html#B1:phone  (toestellen: digibord, chromebook, ipadL, ipadP, phone)
+  Weergave: standaard 3D (three.js, ./vendor/three.min.js + ./viz3d.js); 2D met index.html#B1:phone:2d. Zonder WebGL altijd 2D.
+-->
+<style>
+  :root {
+    --ink: #1d2a35; --muted: #5d6b78; --paper: #f3f0e8; --card: #ffffff; --line: #ddd6c8;
+    --green: #2f7d5b; --green-soft: #e2f1e9; --red: #b5473a; --red-soft: #f9e5e1;
+    --gold: #e8b931; --deep: #17324d;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column; background: #262a31; color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  /* ---------- Mock-up-schil (geen deel van de app) ---------- */
+  .shell { flex: none; background: #1b1e23; color: #e6eaef; padding: 8px 14px; display: grid; gap: 7px; font-size: 14px; border-bottom: 1px solid #333a44; }
+  .shell-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .shell-title { font-weight: 700; }
+  .shell-title small { font-weight: 500; color: #98a4b3; margin-left: 6px; }
+  .tabs, .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tabs button, .pills button { border: 1px solid #3a424e; background: #242931; color: #cfd6df; border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  .tabs button[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #1b1e23; font-weight: 700; }
+  .pills button { font-size: 13px; padding: 3px 10px; }
+  .pills button[aria-pressed="true"] { background: #e6eaef; border-color: #e6eaef; color: #1b1e23; font-weight: 600; }
+  .device { display: flex; align-items: center; gap: 6px; color: #98a4b3; margin-left: auto; }
+  .device select { font: inherit; background: #242931; color: #e6eaef; border: 1px solid #3a424e; border-radius: 6px; padding: 4px 6px; }
+  .scale { color: #7f8a98; font-size: 12px; }
+  .stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 14px; overflow: hidden; }
+  .frame-wrap { position: relative; }
+  .frame {
+    position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden;
+    background: var(--paper); border-radius: 4px; box-shadow: 0 12px 40px rgba(0, 0, 0, .45);
+    container: app / size;
+  }
+
+  /* ---------- De app ---------- */
+  .app { height: 100%; font-size: 16px; }
+  /* Op het digibord is alles anderhalve keer zo groot. */
+  @container app (min-width: 1600px) and (min-height: 800px) { .app { font-size: 24px; } }
+  .screen { height: 100%; padding: 1em; display: grid; gap: 1em; grid-template: minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 1fr); }
+  @container app (max-width: 800px) {
+    .screen { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: .7em; padding: .7em; }
+    .panel { max-height: 66cqh; }
+  }
+  .viz {
+    display: block; width: 100%; height: 100%; min-height: 0; border-radius: .8em;
+    background:
+      linear-gradient(rgba(255, 255, 255, .035) 1px, transparent 1px) 0 0 / 24px 24px,
+      linear-gradient(90deg, rgba(255, 255, 255, .035) 1px, transparent 1px) 0 0 / 24px 24px,
+      radial-gradient(ellipse at 40% 35%, #193350, #0b1726 75%);
+  }
+  .panel {
+    min-height: 0; overflow-y: auto; background: var(--card); border-radius: .8em; padding: .9em 1em;
+    display: flex; flex-direction: column; gap: .55em; box-shadow: 0 1px 0 var(--line), 0 6px 20px rgba(23, 50, 77, .06);
+  }
+  .crumb { margin: 0; font-size: .75em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+  h1 { margin: 0; font-size: 1.2em; line-height: 1.2; color: var(--deep); }
+  .prompt { margin: 0; line-height: 1.4; }
+  .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr)); gap: .45em; }
+  .options.one { grid-template-columns: 1fr; }
+  .opt {
+    min-height: 2.75em; text-align: left; padding: .45em .7em; border-radius: .6em; border: 2px solid var(--line);
+    background: #fbfaf7; cursor: pointer; display: flex; gap: .55em; align-items: center; line-height: 1.25;
+  }
+  .opt .key { font-size: .72em; width: 1.7em; height: 1.7em; border-radius: 50%; display: grid; place-items: center; background: #ece7dc; color: var(--muted); flex: none; font-weight: 700; }
+  .opt:hover:not(:disabled) { border-color: var(--deep); }
+  .opt:disabled { cursor: default; }
+  .opt:disabled:not(.right):not(.wrong):not(.right-answer) { opacity: .55; }
+  .opt.right { border-color: var(--green); background: var(--green-soft); }
+  .opt.wrong { border-color: var(--red); background: var(--red-soft); }
+  .opt.right-answer { border-color: var(--green); border-style: dashed; }
+  /* Op een telefoon: na het antwoorden verdwijnen de andere opties, zodat de uitleg en de knop passen. */
+  @container app (max-width: 500px) {
+    .crumb { display: none; }
+    .panel { padding: .7em .8em; gap: .45em; }
+    .options.done .opt:not(.right):not(.wrong):not(.right-answer) { display: none; }
+  }
+  .opt:focus-visible, .btn:focus-visible, .tok:focus-visible, .stp-b:focus-visible, .station-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .feedback { font-size: .92em; line-height: 1.38; border-radius: .6em; padding: .55em .75em; }
+  .feedback:empty { display: none; }
+  .feedback.ok { background: var(--green-soft); border-left: 4px solid var(--green); }
+  .feedback.nok { background: var(--red-soft); border-left: 4px solid var(--red); }
+  .btn { font-weight: 700; min-height: 2.75em; padding: .45em 1.2em; border-radius: .6em; border: 0; background: var(--green); color: #fff; cursor: pointer; align-self: flex-start; }
+  .btn.secondary { background: #e9e4d8; color: var(--ink); }
+  .row { display: flex; flex-wrap: wrap; gap: .5em; }
+
+  /* vergelijkingen */
+  .eq { display: grid; gap: .3em; }
+  .eq-side { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .45em; }
+  .eq-arrow { font-size: 1.25em; color: var(--muted); line-height: 1; padding-left: .3em; }
+  .stp { display: inline-flex; align-items: center; gap: .15em; background: #f4f1ea; border-radius: .6em; padding: .15em; }
+  .stp-b { width: 2.6em; height: 2.6em; border-radius: .5em; border: 1px solid var(--line); background: #fff; cursor: pointer; font-weight: 800; }
+  .stp-v { min-width: 1.1em; text-align: center; font-weight: 800; font-size: 1.2em; color: var(--deep); }
+  .stp-f { font-weight: 700; padding: 0 .4em 0 .15em; }
+  .eqline { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; }
+  .tok { border: 2px solid var(--line); background: #fbfaf7; border-radius: .5em; padding: .3em .5em; min-height: 2.6em; min-width: 2.6em; cursor: pointer; font-weight: 700; }
+  .tok[aria-pressed="true"], .tok.struck { text-decoration: line-through; text-decoration-thickness: 2px; color: #9a8f7d; background: #eeeae0; border-style: dashed; }
+  .tok.static { cursor: default; display: inline-flex; align-items: center; border-color: transparent; background: none; }
+  .op { color: var(--muted); font-weight: 700; }
+  .op.arrow { font-size: 1.25em; padding: 0 .2em; }
+
+  /* leerpad */
+  .stations { display: grid; gap: .4em; margin: 0; padding: 0; list-style: none; }
+  .station-btn { width: 100%; display: flex; align-items: center; gap: .6em; text-align: left; padding: .4em .6em; min-height: 2.75em; border: 2px solid var(--line); border-radius: .6em; background: #fbfaf7; cursor: pointer; }
+  .station-btn:hover { border-color: var(--deep); }
+  .station-btn .num { width: 1.8em; height: 1.8em; border-radius: 50%; display: grid; place-items: center; background: var(--deep); color: #fff; font-weight: 800; flex: none; }
+  .station-btn .lbl { flex: 1; font-weight: 600; line-height: 1.2; }
+  .pill { font-size: .72em; padding: .15em .6em; border-radius: 999px; background: #eee9de; color: var(--muted); font-weight: 700; white-space: nowrap; }
+  .pill.done { background: var(--green-soft); color: var(--green); }
+  .pill.now { background: #fbefc8; color: #7d5f08; }
+  .note { font-size: .78em; color: var(--muted); margin: 0; }
+
+  /* 3D-tekening: een canvas (three.js) met daarover een scherpe SVG-laag, en soms een SVG-strook eronder */
+  .viz3 { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+  .viz3 .gl-host { position: relative; flex: 1; min-height: 0; }
+  .viz3 canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  .viz3 canvas.gl:active { cursor: grabbing; }
+  .viz3 .ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .viz3 .strip { flex: none; display: block; width: 100%; height: auto; max-height: 36%; }
+  .viz3 .hint3d { position: absolute; right: .7em; top: .5em; font-size: .7em; color: #7f97ae; pointer-events: none; }
+  @container app (max-width: 500px) { .viz3 .hint3d { display: none; } }
+
+  /* svg */
+  .viz .ball { transition: opacity .35s; }
+  .viz .ball.dim { opacity: .12; }
+  .viz .bubble circle { stroke: #ffffff; stroke-width: 2; fill-opacity: .4; }
+  .viz .station { cursor: pointer; outline: none; }
+  .viz .station:focus-visible .st-ring { stroke-width: 6; }
+  .pulse { transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.12); opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } .viz .ball { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs id="defs">
+    <filter id="glow" x="-150%" y="-150%" width="400%" height="400%">
+      <feGaussianBlur stdDeviation="2.6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="enGrad" x1="0" x2="1">
+      <stop offset="0" stop-color="#3d5a78"/><stop offset="1" stop-color="#ffd54a"/>
+    </linearGradient>
+    <marker id="arrowGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ffd54a"/>
+    </marker>
+  </defs>
+</svg>
+
+<header class="shell">
+  <div class="shell-row">
+    <span class="shell-title">Mock-up · Waarom reageert dit?<small>chemie · 3de graad · wegwerp-prototype</small></span>
+    <nav class="tabs" id="tabs" aria-label="Concept"></nav>
+    <label class="device">Toestel
+      <select id="device">
+        <option value="digibord">Digibord · 1920 × 870</option>
+        <option value="chromebook" selected>Chromebook · 1366 × 550</option>
+        <option value="ipadL">iPad liggend · 1024 × 610</option>
+        <option value="ipadP">iPad staand · 768 × 870</option>
+        <option value="phone">Telefoon · 390 × 670</option>
+      </select>
+    </label>
+    <span class="scale" id="scale"></span>
+    <nav class="tabs" id="modes" aria-label="Weergave"></nav>
+  </div>
+  <nav class="pills" id="pills" aria-label="Scherm"></nav>
+</header>
+<div class="stage" id="stage">
+  <div class="frame-wrap" id="wrap">
+    <div class="frame" id="frame"><div class="app" id="app"></div></div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="viz3d.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   Basis: elementen maken, kleuren, animatie
+   ===================================================================== */
+const NS = 'http://www.w3.org/2000/svg';
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const app = document.getElementById('app');
+const defs = document.getElementById('defs');
+let epoch = 0; // verandert bij elk nieuw scherm: lopende animaties stoppen dan
+let uid = 0;
+
+function s(tag, attrs = {}, ...kids) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, v);
+  for (const k of kids.flat()) if (k != null) el.append(k instanceof Node ? k : document.createTextNode(k));
+  return el;
+}
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'html') el.innerHTML = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k instanceof Node ? k : document.createTextNode(k));
+  return el;
+}
+function txt(x, y, str, o = {}) {
+  return s('text', {
+    x, y, 'font-size': o.size ?? 15, fill: o.fill ?? '#dbe6f0', 'text-anchor': o.anchor ?? 'middle',
+    'font-weight': o.weight ?? 400, opacity: o.opacity, dy: o.dy,
+  }, str);
+}
+const fmt = n => n.toFixed(2).replace('.', ',');
+const cosd = a => Math.cos(a * Math.PI / 180);
+const sind = a => Math.sin(a * Math.PI / 180);
+const range = n => [...Array(n).keys()];
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const mix = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+const isLight = c => { const [r, g, b] = rgb(c); return 0.299 * r + 0.587 * g + 0.114 * b > 150; };
+
+const gradCache = {};
+function grad(color) {
+  if (!gradCache[color]) {
+    const id = 'sph' + Object.keys(gradCache).length;
+    defs.append(s('radialGradient', {id, cx: '35%', cy: '30%', r: '75%'},
+      s('stop', {offset: '0%', 'stop-color': mix(color, '#ffffff', .55)}),
+      s('stop', {offset: '55%', 'stop-color': color}),
+      s('stop', {offset: '100%', 'stop-color': mix(color, '#000000', .45)})));
+    gradCache[color] = id;
+  }
+  return `url(#${gradCache[color]})`;
+}
+
+const ease = t => (t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+function tween(ms, fn, e = ease) {
+  const my = epoch;
+  return new Promise(res => {
+    if (RM || ms <= 0) { fn(1); res(); return; }
+    const t0 = performance.now();
+    const step = now => {
+      if (my !== epoch) return;
+      const t = Math.min(1, (now - t0) / ms);
+      fn(e(t));
+      if (t < 1) requestAnimationFrame(step); else res();
+    };
+    requestAnimationFrame(step);
+  });
+}
+function wait(ms) {
+  const my = epoch;
+  return new Promise(res => { if (RM || ms <= 0) res(); else setTimeout(() => my === epoch && res(), ms); });
+}
+function loop(fn) {
+  const my = epoch;
+  let last = performance.now();
+  const step = now => {
+    if (my !== epoch) return;
+    fn(Math.min(3, (now - last) / 16.67));
+    last = now;
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function fade(el, to, ms = 400) {
+  const from = +(el.getAttribute('opacity') ?? 1);
+  return tween(ms, t => el.setAttribute('opacity', (from + (to - from) * t).toFixed(3)));
+}
+
+/* =====================================================================
+   Deeltjes: atomen, ionen, elektronen
+   ===================================================================== */
+const EL = { // atomen voor het schillenmodel
+  H: {color: '#eef1f5', r: 18, shells: [1]},
+  C: {color: '#4a4f57', r: 24, shells: [2, 4]},
+  O: {color: '#e0453a', r: 23, shells: [2, 6]},
+  Na: {color: '#8e5bd6', r: 30, shells: [2, 8, 1]},
+  Mg: {color: '#8fc03a', r: 28, shells: [2, 8, 2]},
+  Cl: {color: '#3cb44b', r: 26, shells: [2, 8, 7]},
+};
+const EN = {H: 2.20, C: 2.55, O: 3.44, Na: 0.93, Mg: 1.31, Cl: 3.16}; // Pauling
+const ION = {
+  'Ag⁺': {color: '#c3c9d2', r: 16}, 'NO₃⁻': {color: '#6a85e8', r: 19}, 'Na⁺': {color: '#8e5bd6', r: 15},
+  'Cl⁻': {color: '#3cb44b', r: 18}, 'H₃O⁺': {color: '#f4dde3', r: 18}, 'OH⁻': {color: '#ef7466', r: 16},
+  'CO₃²⁻': {color: '#5f6b78', r: 20}, 'K⁺': {color: '#b07ad8', r: 16}, 'Cu²⁺': {color: '#2f8fe0', r: 15},
+  'SO₄²⁻': {color: '#e6c229', r: 19}, 'Zn': {color: '#7d8fa3', r: 15}, 'Zn²⁺': {color: '#c4ced8', r: 15},
+  'Cu': {color: '#c87533', r: 15}, 'Al': {color: '#a7b3bf', r: 17}, 'Al³⁺': {color: '#d7dee6', r: 14},
+  'H₂O': {color: '#8fcbf0', r: 13}, 'CO₂': {color: '#e9eef3', r: 18},
+};
+
+function ball(label, color, r) {
+  const c = s('circle', {r});
+  const t = s('text', {'text-anchor': 'middle', dy: '.35em', 'font-weight': 700});
+  const g = s('g', {class: 'ball'}, c, t);
+  g.setLabel = l => {
+    t.textContent = l;
+    const k = l.length >= 5 ? .56 : l.length === 4 ? .64 : l.length === 3 ? .74 : .88;
+    t.setAttribute('font-size', (r * k).toFixed(1));
+  };
+  g.setColor = col => { c.setAttribute('fill', grad(col)); t.setAttribute('fill', isLight(col) ? '#17212b' : '#ffffff'); };
+  g.setLabel(label);
+  g.setColor(color);
+  return g;
+}
+const electron = (x = 0, y = 0, r = 5.5) => s('circle', {cx: x, cy: y, r, fill: '#ffd54a', filter: 'url(#glow)'});
+const protonDot = () => s('circle', {r: 4.5, fill: '#ffffff', filter: 'url(#glow)'});
+
+class P {
+  constructor(g, r, x = 0, y = 0) {
+    this.g = g; this.r = r; this.sc = 1; this.busy = false;
+    this.vx = Math.random() - .5; this.vy = Math.random() - .5;
+    this.set(x, y);
+  }
+  set(x, y) {
+    this.x = x; this.y = y;
+    this.g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})${this.sc !== 1 ? ` scale(${this.sc})` : ''}`);
+  }
+  relabel(label) {
+    this.label = label;
+    this.g.setLabel(label);
+    this.g.setColor(ION[label].color);
+  }
+}
+function ion(label, x, y) {
+  const d = ION[label];
+  const p = new P(ball(label, d.color, d.r), d.r, x, y);
+  p.label = label;
+  return p;
+}
+function moveTo(p, x, y, ms = 600) {
+  const x0 = p.x, y0 = p.y;
+  p.busy = true;
+  return tween(ms, t => p.set(x0 + (x - x0) * t, y0 + (y - y0) * t));
+}
+function along(p, pts, ms) {
+  const all = [[p.x, p.y], ...pts];
+  const segs = range(all.length - 1).map(k => Math.hypot(all[k + 1][0] - all[k][0], all[k + 1][1] - all[k][1]));
+  const tot = segs.reduce((a, b) => a + b, 0);
+  p.busy = true;
+  return tween(ms, t => {
+    let d = t * tot, k = 0;
+    while (k < segs.length - 1 && d > segs[k]) { d -= segs[k]; k++; }
+    const f = segs[k] ? Math.min(1, d / segs[k]) : 1;
+    p.set(all[k][0] + (all[k + 1][0] - all[k][0]) * f, all[k][1] + (all[k + 1][1] - all[k][1]) * f);
+  }, x => x);
+}
+// Willekeurige plek in een cirkel, niet te dicht bij de andere deeltjes.
+function spot(cx, cy, R, taken, minX = -Infinity, maxX = Infinity) {
+  let best = null, bestD = -1;
+  for (let k = 0; k < 60; k++) {
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * R;
+    const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+    if (x < minX || x > maxX) continue;
+    const d = taken.length ? Math.min(...taken.map(([tx, ty]) => Math.hypot(tx - x, ty - y))) : 999;
+    if (d > 42) { taken.push([x, y]); return [x, y]; }
+    if (d > bestD) { bestD = d; best = [x, y]; }
+  }
+  best ??= [Math.min(maxX, Math.max(minX, cx)), cy];
+  taken.push(best);
+  return best;
+}
+// Brownse beweging binnen een cirkel.
+function swim(list, {cx, cy, R}) {
+  if (RM) return;
+  loop(dt => {
+    for (const p of list) {
+      if (p.busy || p.gone) continue;
+      p.vx = (p.vx + (Math.random() - .5) * .3 * dt) * .96;
+      p.vy = (p.vy + (Math.random() - .5) * .3 * dt) * .96;
+      const sp = Math.hypot(p.vx, p.vy), max = p.fast ? 2 : 1.1;
+      if (sp > max) { p.vx *= max / sp; p.vy *= max / sp; }
+      let x = p.x + p.vx * dt, y = p.y + p.vy * dt;
+      const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy), lim = R - p.r - 3;
+      if (d > lim) { x = cx + dx / d * lim; y = cy + dy / d * lim; p.vx *= -.6; p.vy *= -.6; }
+      if (p.minX != null && x < p.minX) { x = p.minX; p.vx = Math.abs(p.vx); }
+      if (p.maxX != null && x > p.maxX) { x = p.maxX; p.vx = -Math.abs(p.vx); }
+      if (p.maxY != null && y > p.maxY) p.vy = -Math.abs(p.vy) - .25; // zacht weg van het neerslag
+      p.set(x, y);
+    }
+  });
+}
+
+/* =====================================================================
+   Bouwstenen voor tekeningen
+   ===================================================================== */
+function beakerMacro(svg, {x, y, w, h: hh, liquid, level = .7, opacity = .5}) {
+  const top = y + hh * (1 - level), b = y + hh;
+  const liq = s('path', {
+    d: `M${x + 3} ${top} H${x + w - 3} V${b - 12} Q${x + w - 3} ${b - 3} ${x + w - 12} ${b - 3} H${x + 12} Q${x + 3} ${b - 3} ${x + 3} ${b - 12} Z`,
+    fill: liquid, opacity,
+  });
+  const glass = s('path', {
+    d: `M${x - 8} ${y - 4} Q${x} ${y - 2} ${x} ${y + 8} V${b - 12} Q${x} ${b} ${x + 12} ${b} H${x + w - 12} Q${x + w} ${b} ${x + w} ${b - 12} V${y + 8} Q${x + w} ${y - 2} ${x + w + 8} ${y - 4}`,
+    fill: 'rgba(200,225,250,.06)', stroke: '#cfe0f0', 'stroke-width': 3, 'stroke-linejoin': 'round', opacity: .9,
+  });
+  const marks = [.3, .5, .7].map(f => s('line', {x1: x + w - 24, x2: x + w - 4, y1: y + hh * f, y2: y + hh * f, stroke: '#cfe0f0', opacity: .35}));
+  const g = s('g', {}, liq, ...marks, glass);
+  svg.append(g);
+  return {g, liquid: liq, top, x, y, w, h: hh, bottom: b};
+}
+
+function zoomView(svg, {cx, cy, R, from: [fx, fy], tint = 'rgba(60,130,200,.16)'}) {
+  const id = 'zc' + (++uid);
+  svg.append(s('defs', {}, s('clipPath', {id}, s('circle', {cx, cy, r: R}))));
+  const dx = fx - cx, dy = fy - cy, d = Math.hypot(dx, dy), base = Math.atan2(dy, dx), off = Math.acos(R / d);
+  for (const sg of [-1, 1]) {
+    const a = base + sg * off;
+    svg.append(s('line', {x1: fx, y1: fy, x2: cx + R * Math.cos(a), y2: cy + R * Math.sin(a), stroke: '#9fb7cf', 'stroke-width': 1.2, opacity: .35}));
+  }
+  svg.append(s('circle', {cx: fx, cy: fy, r: 12, fill: 'none', stroke: '#cfe0f0', 'stroke-width': 2}));
+  const layer = s('g', {'clip-path': `url(#${id})`});
+  svg.append(s('circle', {cx, cy, r: R, fill: tint}), layer,
+    s('circle', {cx, cy, r: R, fill: 'none', stroke: '#b9cde0', 'stroke-width': 4, opacity: .8}));
+  return {layer, cx, cy, R};
+}
+
+function banner(svg, x, y, text) {
+  const t = txt(x, y, text, {size: 17, fill: '#ffd54a', weight: 700, opacity: 0});
+  svg.append(t);
+  fade(t, 1, 500);
+}
+
+/* =====================================================================
+   Paneel: vraag → feedback → verder
+   ===================================================================== */
+const OK = '<b>Juist.</b> ', NOK = '<b>Niet helemaal.</b> ';
+
+function layout(label) {
+  epoch++;
+  cleanup3();
+  const svg = s('svg', {class: 'viz', viewBox: '0 0 800 500', role: 'img', 'aria-label': label});
+  const panel = h('section', {class: 'panel'});
+  app.replaceChildren(h('main', {class: 'screen'}, svg, panel));
+  return {svg, panel};
+}
+
+// Kies per tekening de 2D-versie (SVG) of de 3D-versie (three.js). Beide hebben dezelfde API.
+const VIZ = {tug: [tugViz, tug3D], redox: [redoxViz, redox3D], mix: [mixViz, mix3D], shell: [shellViz, shell3D], balance: [balanceViz, balance3D]};
+function viz(svg, kind, ...args) {
+  const [f2, f3] = VIZ[kind];
+  if (state.mode !== '3d') return f2(svg, ...args);
+  const box = h('div', {class: 'viz viz3', role: 'img', 'aria-label': svg.getAttribute('aria-label')});
+  svg.replaceWith(box);
+  return f3(box, ...args);
+}
+
+function questionUI(panel, q) {
+  panel.replaceChildren();
+  panel.scrollTop = 0;
+  const opts = h('div', {class: 'options' + (q.oneCol ? ' one' : '')});
+  const fb = h('div', {class: 'feedback', role: 'status', 'aria-live': 'polite'});
+  const next = h('button', {class: 'btn', hidden: true, onclick: () => q.onNext()}, q.nextLabel ?? 'Volgende');
+  const buttons = q.options.map((o, i) => {
+    const b = h('button', {class: 'opt', 'data-key': i + 1, onclick: () => pick(o, b)},
+      h('span', {class: 'key', 'aria-hidden': 'true'}, String(i + 1)), h('span', {html: o.label}));
+    opts.append(b);
+    return b;
+  });
+  function pick(o, b) {
+    if (opts.dataset.done) return;
+    opts.dataset.done = '1';
+    opts.classList.add('done');
+    const ok = o.value === q.correct;
+    buttons.forEach(x => { x.disabled = true; });
+    b.classList.add(ok ? 'right' : 'wrong');
+    if (!ok) buttons[q.options.findIndex(x => x.value === q.correct)]?.classList.add('right-answer');
+    fb.className = 'feedback ' + (ok ? 'ok' : 'nok');
+    fb.innerHTML = q.feedback(o.value, ok);
+    next.hidden = false;
+    next.focus({preventScroll: true});
+    q.onAnswer?.(o.value, ok);
+  }
+  panel.append(h('p', {class: 'crumb'}, q.crumb), h('h1', {}, q.title), h('p', {class: 'prompt', html: q.prompt}), opts, fb, next);
+}
+
+function infoUI(panel, {crumb, title, html, button, onClick}) {
+  panel.replaceChildren(h('p', {class: 'crumb'}, crumb), h('h1', {}, title), h('div', {class: 'prompt', html}),
+    h('button', {class: 'btn', onclick: onClick}, button));
+}
+
+/* =====================================================================
+   A1 / C2 · Touwtrekken om een elektronenpaar
+   ===================================================================== */
+function loneAngles(n, dir) {
+  const pos = dir > 0 ? [-90, 180, 90] : [-90, 0, 90];
+  const cnt = [0, 0, 0];
+  for (let k = 0; k < n; k++) cnt[k % 3]++;
+  return pos.flatMap((a, k) => (cnt[k] === 1 ? [a] : cnt[k] === 2 ? [a - 10, a + 10] : []));
+}
+
+// Ladingskleuren zoals in elektrostatische kaarten: rood = elektronenrijk (−), blauw = elektronenarm (+).
+const NEG = '#ff7a7a', POS = '#7cc8ff';
+const BOND_NAME = {ion: 'ionbinding', polair: 'polaire atoombinding', apolair: 'apolaire atoombinding'};
+
+// Elektronegativiteitsschaal met de twee atomen erop (2D en als scherpe laag onder de 3D-tekening).
+function enBar(svg, a, b, enY) {
+  const X = en => 130 + (en - .5) / 3.5 * 540;
+  svg.append(s('rect', {x: 130, y: enY - 4, width: 540, height: 8, rx: 4, fill: 'url(#enGrad)'}));
+  for (const v of [1, 2, 3, 4]) svg.append(s('line', {x1: X(v), x2: X(v), y1: enY + 6, y2: enY + 12, stroke: '#6f8aa5'}), txt(X(v), enY + 28, String(v), {size: 13, fill: '#8aa3bb'}));
+  svg.append(txt(130, enY + 52, '← trekt zwak', {size: 13, fill: '#8aa3bb', anchor: 'start'}),
+    txt(400, enY + 52, 'elektronegativiteit (EN)', {size: 13, fill: '#8aa3bb'}),
+    txt(670, enY + 52, 'trekt hard →', {size: 13, fill: '#8aa3bb', anchor: 'end'}));
+  const valTxt = {};
+  for (const sym of [a, b]) {
+    const m = ball(sym, EL[sym].color, 13);
+    m.setAttribute('transform', `translate(${X(EN[sym])} ${enY - 24})`);
+    valTxt[sym] = txt(X(EN[sym]), enY - 46, fmt(EN[sym]), {size: 14, weight: 700});
+    svg.append(m, valTxt[sym]);
+  }
+  const bracket = s('g', {opacity: 0});
+  svg.append(bracket);
+  return {
+    highlight(W) { valTxt[W].setAttribute('fill', '#ffd54a'); },
+    delta(type) {
+      const d = Math.abs(EN[a] - EN[b]);
+      const xa = X(Math.min(EN[a], EN[b])), xb = X(Math.max(EN[a], EN[b])), by = enY - 74;
+      bracket.append(s('path', {d: `M${xa} ${by + 8} V${by} H${xb} V${by + 8}`, fill: 'none', stroke: '#ffd54a', 'stroke-width': 2}),
+        txt((xa + xb) / 2, by - 9, `ΔEN = ${fmt(d)} → ${BOND_NAME[type]}`, {size: 15, fill: '#ffd54a', weight: 700}));
+      fade(bracket, 1, 500);
+    },
+  };
+}
+
+function tugViz(svg, a, b) {
+  const Y = 185;
+  const sides = [a, b].map((sym, k) => {
+    const el = EL[sym], x = k ? 550 : 250, sr = el.r + 30, dir = k ? -1 : 1;
+    const shell = s('circle', {cx: x, cy: Y, r: sr, fill: 'none', stroke: '#8fb1d1', 'stroke-width': 1.5, 'stroke-dasharray': '4 5', opacity: .65});
+    const core = ball(sym, el.color, el.r);
+    core.setAttribute('transform', `translate(${x} ${Y})`);
+    const cfg = txt(x, Y + sr + 26, el.shells.join(','), {size: 15, fill: '#9fb7cf'});
+    const delta = txt(x, Y - sr - 14, '', {size: 24, weight: 800, opacity: 0});
+    return {sym, el, x, sr, dir, shell, core, cfg, delta, val: el.shells.at(-1)};
+  });
+  const [L, R] = sides;
+  const eL = L.x + L.sr, eR = R.x - R.sr, mid = (eL + eR) / 2;
+  const rope = s('line', {x1: L.x + L.el.r, y1: Y, x2: R.x - R.el.r, y2: Y, stroke: '#b08d57', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-dasharray': '9 5', opacity: .8});
+  svg.append(rope, ...sides.map(sd => sd.shell));
+  for (const sd of sides) for (const ang of loneAngles(sd.val - 1, sd.dir)) svg.append(electron(sd.x + sd.sr * cosd(ang), Y + sd.sr * sind(ang)));
+  for (const sd of sides) svg.append(sd.core, sd.cfg, sd.delta);
+
+  const cloud = s('ellipse', {rx: 38, ry: 24, fill: '#ffd54a', opacity: .14});
+  const pair = s('g', {}, cloud, electron(0, -8), electron(0, 8));
+  svg.append(pair);
+  let px = mid;
+  const setPx = x => { px = x; pair.setAttribute('transform', `translate(${x.toFixed(1)} ${Y})`); };
+  setPx(mid);
+  const pullG = s('g', {opacity: 0});
+  const fairLbl = txt(mid, Y - 40, '', {size: 14, fill: '#ffd54a', weight: 700, opacity: 0});
+  svg.append(pullG, fairLbl);
+
+  const EB = enBar(svg, a, b, 392);
+
+  let wob = false;
+  return {
+    wobble() {
+      if (RM) return;
+      wob = true;
+      const t0 = performance.now();
+      loop(() => {
+        if (!wob) return;
+        const t = (performance.now() - t0) / 1000;
+        setPx(mid + 34 * Math.sin(t * 2.6) + 10 * Math.sin(t * 6.3));
+      });
+    },
+    pull(W) {
+      wob = false;
+      const x0 = px;
+      tween(400, t => setPx(x0 + (mid - x0) * t));
+      const w = sides.find(sd => sd.sym === W), toward = w.dir > 0 ? -1 : 1;
+      pullG.append(
+        s('line', {x1: mid - 46 * toward, y1: 92, x2: mid + 46 * toward, y2: 92, stroke: '#ffd54a', 'stroke-width': 3, 'marker-end': 'url(#arrowGold)'}),
+        txt(mid, 74, `${W} trekt harder`, {size: 15, fill: '#ffd54a', weight: 700}));
+      fade(pullG, 1);
+      EB.highlight(W);
+    },
+    async settle(type, W) {
+      const w = sides.find(sd => sd.sym === W), l = sides.find(sd => sd.sym !== W);
+      const toward = w.x > l.x ? 1 : -1;
+      EB.delta(type);
+      const x0 = px;
+      if (type === 'ion') {
+        const tx = w.x - toward * w.sr;
+        await tween(900, t => setPx(x0 + (tx - x0) * t));
+        fade(cloud, 0);
+        fade(l.shell, 0, 600);
+        fade(rope, .12, 600);
+        w.shell.setAttribute('stroke', '#ffd54a');
+        l.core.setLabel(`${l.sym}⁺`);
+        w.core.setLabel(`${w.sym}⁻`);
+        l.cfg.textContent = l.el.shells.slice(0, -1).join(',') + '  volle schil';
+        w.cfg.textContent = [...w.el.shells.slice(0, -1), 8].join(',') + '  volle schil';
+        l.delta.textContent = '+'; l.delta.setAttribute('fill', POS);
+        w.delta.textContent = '−'; w.delta.setAttribute('fill', NEG);
+        fade(l.delta, 1); fade(w.delta, 1);
+      } else {
+        const f = type === 'polair' ? .55 : .1;
+        const tx = mid + toward * f * (eR - eL) / 2;
+        await tween(900, t => setPx(x0 + (tx - x0) * t));
+        if (type === 'polair') {
+          l.delta.textContent = 'δ+'; l.delta.setAttribute('fill', POS);
+          w.delta.textContent = 'δ−'; w.delta.setAttribute('fill', NEG);
+          fade(l.delta, 1); fade(w.delta, 1);
+        } else {
+          fairLbl.textContent = 'praktisch eerlijk gedeeld';
+          fairLbl.setAttribute('x', tx);
+          fade(fairLbl, 1);
+        }
+      }
+    },
+  };
+}
+
+const TUG_A = [
+  {a: 'Na', b: 'Cl', type: 'ion'},
+  {a: 'H', b: 'Cl', type: 'polair'},
+  {a: 'C', b: 'H', type: 'apolair'},
+];
+function screenTug(ctx, items = TUG_A, crumb = 'Volg de elektronen') {
+  let i = 0;
+  function run() {
+    const it = items[i];
+    const W = EN[it.a] > EN[it.b] ? it.a : it.b, Lo = W === it.a ? it.b : it.a;
+    const d = Math.abs(EN[it.a] - EN[it.b]);
+    const {svg, panel} = layout(`${it.a} en ${it.b} trekken aan een elektronenpaar`);
+    const T = viz(svg, 'tug', it.a, it.b);
+    T.wobble();
+    const cr = items.length > 1 ? `${crumb} · paar ${i + 1} van ${items.length}` : crumb;
+    questionUI(panel, {
+      crumb: cr, title: 'Wie trekt het hardst?',
+      prompt: `${it.a} en ${it.b} brengen elk één elektron in. Samen vormen ze een elektronenpaar. Wie trekt het hardst aan dat paar?`,
+      options: [{label: it.a, value: it.a}, {label: it.b, value: it.b}], correct: W,
+      feedback: (v, ok) => (ok
+        ? `${OK}${W} heeft de hoogste elektronegativiteit (${fmt(EN[W])} tegen ${fmt(EN[Lo])}). Hoe hoger de EN, hoe harder een atoom aan gedeelde elektronen trekt.`
+        : `${NOK}Kijk naar de EN-schaal onderaan: ${W} staat verder naar rechts (${fmt(EN[W])}) dan ${Lo} (${fmt(EN[Lo])}). Het atoom met de hoogste EN trekt het hardst.`),
+      onAnswer: () => T.pull(W),
+      nextLabel: 'Verder', onNext: second,
+    });
+    function second() {
+      const name = {ion: 'ionbinding', polair: 'polaire atoombinding', apolair: 'apolaire atoombinding'}[it.type];
+      const why = {
+        ion: `Zo'n groot verschil (≥ 1,7) betekent dat ${W} het elektron helemaal afpakt. ${Lo} wordt ${Lo}⁺ en ${W} wordt ${W}⁻: allebei met een volle buitenschil.`,
+        polair: `${W} trekt harder, maar niet hard genoeg om het paar af te pakken (tussen 0,4 en 1,7). Het paar ligt dichter bij ${W}: ${W} wordt een beetje negatief (δ−), ${Lo} een beetje positief (δ+).`,
+        apolair: `${W} trekt net iets harder, maar het verschil is zo klein (< 0,4) dat het paar praktisch eerlijk gedeeld wordt. Er ontstaan geen ladingen.`,
+      }[it.type];
+      questionUI(panel, {
+        crumb: cr, title: 'Waar belandt het paar?',
+        prompt: `${W} trekt harder, maar hoeveel? ΔEN = ${fmt(EN[W])} − ${fmt(EN[Lo])} = <b>${fmt(d)}</b>. Waar komt het elektronenpaar te liggen?`,
+        options: [
+          {label: 'In het midden: <b>eerlijk</b> gedeeld', value: 'apolair'},
+          {label: `Dichter bij ${W}: <b>scheef</b> gedeeld`, value: 'polair'},
+          {label: `Helemaal bij ${W}: <b>afgepakt</b>`, value: 'ion'},
+        ],
+        correct: it.type, oneCol: true,
+        feedback: (v, ok) => `${ok ? OK : NOK}${why} Dat heet een <b>${name}</b>.`,
+        onAnswer: () => T.settle(it.type, W),
+        nextLabel: i < items.length - 1 ? 'Volgend paar' : ctx.nextLabel,
+        onNext: () => { if (i < items.length - 1) { i++; run(); } else ctx.next(); },
+      });
+    }
+  }
+  run();
+}
+
+/* =====================================================================
+   A2 · Redox in het bekerglas (Zn in Cu²⁺)
+   ===================================================================== */
+// Macro: zinkplaatje in een blauwe oplossing. step(k) toont hoe ver de reactie staat (k van 4).
+function redoxMacro(svg, x = 45, sc = 1) {
+  const g = s('g', {transform: `translate(${x} 0) scale(${sc}) translate(${-45} 0)`});
+  svg.append(g);
+  g.append(s('rect', {x: 104, y: 120, width: 26, height: 262, rx: 3, fill: '#7d8fa3', stroke: '#a9b7c6'}));
+  const copper = s('rect', {x: 104, y: 252, width: 26, height: 130, rx: 3, fill: '#b8652a', opacity: 0});
+  g.append(copper);
+  const B = beakerMacro(g, {x: 45, y: 180, w: 150, h: 230, liquid: '#2f8fe0', level: .7, opacity: .55});
+  g.append(txt(117, 108, 'Zn', {size: 17, weight: 700}), txt(120, 440, 'Cu²⁺-oplossing', {size: 14, fill: '#9fb7cf'}));
+  return {step(k) { fade(B.liquid, .55 - .09 * k, 700); fade(copper, .22 * k, 700); }};
+}
+// Ladder: wie grijpt elektronen het hardst? (standaardreductiepotentiaal)
+function ladderSvg(svg) {
+  const Ey = E => 430 - (E + 1.8) / 2.8 * 320;
+  svg.append(txt(722, 64, 'Wie grijpt e⁻', {size: 15, weight: 700}), txt(722, 82, 'het hardst?', {size: 15, weight: 700}),
+    s('line', {x1: 664, y1: 432, x2: 664, y2: 104, stroke: '#ffd54a', 'stroke-width': 2.5, 'marker-end': 'url(#arrowGold)', opacity: .8}));
+  for (const [lbl, E, on] of [['Ag⁺/Ag', .80, false], ['Cu²⁺/Cu', .34, true], ['Zn²⁺/Zn', -.76, true], ['Al³⁺/Al', -1.66, false]]) {
+    const y = Ey(E);
+    svg.append(s('circle', {cx: 664, cy: y, r: on ? 6 : 4, fill: on ? '#ffd54a' : '#56708c'}),
+      txt(678, y - 2, lbl, {size: 14, weight: on ? 700 : 400, anchor: 'start', fill: on ? '#ffffff' : '#7f97ae'}),
+      txt(678, y + 15, `${E > 0 ? '+' : '−'}${fmt(Math.abs(E))} V`, {size: 12, anchor: 'start', fill: on ? '#ffd54a' : '#6c8197'}));
+  }
+}
+
+function redoxViz(svg) {
+  const cx = 445, cy = 250, R = 190, edge = cx - 75;
+  const M = redoxMacro(svg);
+  const Z = zoomView(svg, {cx, cy, R, from: [130, 320]});
+  svg.append(txt(cx - 120, cy + R + 26, 'zink (metaal)', {size: 14, fill: '#9fb7cf'}), txt(cx + 90, cy + R + 26, 'oplossing', {size: 14, fill: '#9fb7cf'}));
+  // micro: metaalrooster met vrije elektronen
+  Z.layer.append(s('rect', {x: cx - R, y: cy - R, width: edge - (cx - R), height: 2 * R, fill: '#223040'}));
+  const lattice = [];
+  for (let col = 0; col < 4; col++) {
+    for (let row = -6; row <= 6; row++) {
+      const x = edge - 18 - col * 32, y = cy + row * 34 + (col % 2 ? 17 : 0);
+      if (Math.hypot(x - cx, y - cy) > R + 12) continue;
+      const p = ion('Zn', x, y);
+      p.busy = true; p.col = col;
+      Z.layer.append(p.g);
+      lattice.push(p);
+    }
+  }
+  const swimmers = [];
+  const taken = [];
+  for (let k = 0; k < 12; k++) {
+    const [x, y] = spot(cx, cy, R - 10, [], cx - R, edge - 8);
+    const e = new P(electron(), 5, x, y);
+    e.maxX = edge - 6; e.fast = true;
+    Z.layer.append(e.g);
+    swimmers.push(e);
+  }
+  for (const [lbl, n] of [['Cu²⁺', 6], ['SO₄²⁻', 6]]) {
+    for (let k = 0; k < n; k++) {
+      const [x, y] = spot(cx, cy, R - 26, taken, edge + 30);
+      const p = ion(lbl, x, y);
+      p.minX = edge + 6 + p.r;
+      Z.layer.append(p.g);
+      swimmers.push(p);
+    }
+  }
+  swim(swimmers, {cx, cy, R});
+  ladderSvg(svg);
+
+  async function react() {
+    const surface = lattice.filter(p => p.col === 0).sort((p, q) => Math.abs(p.y - cy) - Math.abs(q.y - cy));
+    const cus = swimmers.filter(p => p.label === 'Cu²⁺');
+    await Promise.all(range(4).map(async k => {
+      await wait(k * 1300);
+      const zn = surface[2 * k], dockY = surface[2 * k + 1].y, cu = cus[k];
+      await moveTo(cu, edge + 16, dockY, 900);
+      const es = [-6, 6].map(o => { const e = new P(electron(), 5, zn.x, zn.y + o); Z.layer.append(e.g); return e; });
+      zn.relabel('Zn²⁺');
+      await Promise.all(es.map((e, j) => along(e, [[edge - 7, zn.y + (j ? 6 : -6)], [edge - 7, dockY + (j ? 6 : -6)], [cu.x - 7, dockY + (j ? 6 : -6)]], 1000)));
+      es.forEach(e => e.g.remove());
+      cu.relabel('Cu');
+      zn.minX = edge + 6 + zn.r;
+      M.step(k + 1);
+      await moveTo(zn, edge + 70 + Math.random() * 110, zn.y + (Math.random() - .5) * 60, 1000);
+      zn.busy = false;
+      swimmers.push(zn);
+    }));
+    banner(svg, cx, 34, 'Zn → Zn²⁺ + 2 e⁻      Cu²⁺ + 2 e⁻ → Cu');
+  }
+  return {react};
+}
+
+function screenRedox(ctx) {
+  const {svg, panel} = layout('Zinkplaatje in een kopersulfaatoplossing, ingezoomd op het oppervlak');
+  const V = viz(svg, 'redox');
+  let played = false;
+  const play = () => { if (!played) { played = true; V.react(); } };
+  const kijk = ' Kijk: het plaatje wordt bruin van het koper en de oplossing verbleekt.';
+  questionUI(panel, {
+    crumb: 'Volg de elektronen · redox', title: 'Welke kant op?',
+    prompt: 'Een zinkplaatje hangt in een blauwe oplossing met Cu²⁺-ionen. Welke kant gaan de elektronen op?',
+    options: [
+      {label: 'Van Zn naar Cu²⁺', value: 'zn'},
+      {label: 'Van Cu²⁺ naar Zn', value: 'cu'},
+      {label: 'Nergens heen: er gebeurt niets', value: 'niets'},
+    ],
+    correct: 'zn', oneCol: true,
+    feedback: v => ({
+      zn: `${OK}Cu²⁺ grijpt elektronen harder dan Zn²⁺: het staat hoger op de ladder (+0,34 V tegen −0,76 V). Zn geeft dus 2 elektronen af en Cu²⁺ neemt ze op.${kijk}`,
+      cu: `${NOK}Andersom. Cu²⁺ staat hoger op de ladder (+0,34 V) dan Zn²⁺ (−0,76 V), dus Cu²⁺ trekt harder aan elektronen. Ze gaan van Zn naar Cu²⁺.${kijk}`,
+      niets: `${NOK}Er is wél een drijfveer: Cu²⁺ (+0,34 V) grijpt elektronen harder dan Zn²⁺ (−0,76 V). Dus springen er elektronen van Zn naar Cu²⁺.${kijk}`,
+    }[v]),
+    onAnswer: play,
+    nextLabel: 'Verder',
+    onNext: () => questionUI(panel, {
+      crumb: 'Volg de elektronen · redox', title: 'Wie wordt geoxideerd?',
+      prompt: 'Oxidatie en reductie gaan altijd samen. Welk deeltje wordt <b>geoxideerd</b>?',
+      options: [{label: 'Zn', value: 'Zn'}, {label: 'Cu²⁺', value: 'Cu'}, {label: 'SO₄²⁻', value: 'SO4'}],
+      correct: 'Zn',
+      feedback: v => {
+        const half = '<br><b>Zn → Zn²⁺ + 2 e⁻</b> (oxidatie)<br><b>Cu²⁺ + 2 e⁻ → Cu</b> (reductie)';
+        return {
+          Zn: `${OK}Oxideren = elektronen afgeven, en dat doet Zn.${half}`,
+          Cu: `${NOK}Cu²⁺ neemt elektronen op: dat is reductie. Oxideren = elektronen afgeven, en dat doet Zn.${half}`,
+          SO4: `${NOK}SO₄²⁻ zwemt alleen maar mee: een toeschouwer. Oxideren = elektronen afgeven, en dat doet Zn.${half}`,
+        }[v];
+      },
+      nextLabel: ctx.nextLabel, onNext: () => ctx.next(),
+    }),
+  });
+}
+
+/* =====================================================================
+   A3 / C4 · Boekhouden: kloppend maken
+   ===================================================================== */
+function molecule(kind) {
+  const A = (col, x, y, r) => { const b = ball('', col, r); b.setAttribute('transform', `translate(${x} ${y})`); return b; };
+  const C = '#4a4f57', O = '#e0453a', H = '#eef1f5';
+  return {
+    CH4: () => s('g', {}, A(H, -12, -12, 8), A(H, 12, -12, 8), A(C, 0, 0, 12), A(H, -12, 12, 8), A(H, 12, 12, 8)),
+    O2: () => s('g', {}, A(O, -9, 0, 11), A(O, 9, 0, 11)),
+    CO2: () => s('g', {}, A(O, -17, 0, 10.5), A(O, 17, 0, 10.5), A(C, 0, 0, 11)),
+    H2O: () => s('g', {}, A(H, -12, 8, 7.5), A(H, 12, 8, 7.5), A(O, 0, -2, 11)),
+  }[kind]();
+}
+
+function balanceViz(svg, cfg) {
+  const sp = cfg.species, colX = [];
+  const ks = side => sp.map((x, k) => (x.side === side ? k : -1)).filter(k => k >= 0);
+  const place = (list, x0, x1) => list.forEach((k, j) => { colX[k] = x0 + (x1 - x0) * (j + .5) / list.length; });
+  place(ks(0), 30, 370); place(ks(1), 430, 770);
+  svg.append(txt(200, 34, 'links', {size: 14, fill: '#8aa3bb'}), txt(600, 34, 'rechts', {size: 14, fill: '#8aa3bb'}),
+    txt(400, 158, '→', {size: 44, fill: '#ffd54a', weight: 700}));
+  for (const side of [0, 1]) {
+    const l = ks(side);
+    for (let j = 1; j < l.length; j++) svg.append(txt((colX[l[j - 1]] + colX[l[j]]) / 2, 154, '+', {size: 26, fill: '#9fb7cf', weight: 700}));
+  }
+  const groups = sp.map(() => { const g = s('g'); svg.append(g); return g; });
+  const flabel = sp.map((x, k) => { const t = txt(colX[k], 268, '', {size: 17, weight: 700}); svg.append(t); return t; });
+  const T = tallyTable(svg, cfg, 290);
+  if (cfg.legend) {
+    let x = 60;
+    for (const [lbl, col] of cfg.legend) {
+      svg.append(s('g', {transform: `translate(${x} 470)`}, ball('', col, 8)), txt(x + 14, 475, lbl, {size: 13, anchor: 'start', fill: '#9fb7cf'}));
+      x += 60;
+    }
+  }
+  function update(coef) {
+    sp.forEach((x, k) => {
+      const n = coef[k], cols = Math.min(3, n), nRows = Math.ceil(n / 3), cell = 50;
+      groups[k].replaceChildren();
+      for (let j = 0; j < n; j++) {
+        const c = j % 3, r = Math.floor(j / 3), inRow = r === nRows - 1 ? n - r * 3 : cols;
+        const gx = colX[k] + (c - (inRow - 1) / 2) * cell, gy = 150 + (r - (nRows - 1) / 2) * cell;
+        const g = x.draw();
+        g.setAttribute('transform', `translate(${gx} ${gy})`);
+        groups[k].append(g);
+      }
+      flabel[k].textContent = `${n} ${x.f}`;
+    });
+    T.update(coef);
+  }
+  return {update, rows: T.rows};
+}
+
+// Telling links ↔ rechts: atomen per soort, lading en elektronen. Bovenrand op y0.
+function tallyTable(svg, cfg, y0) {
+  const sp = cfg.species;
+  const elements = [...new Set(sp.flatMap(x => Object.keys(x.atoms)))];
+  const sum = (coef, side, f) => sp.reduce((acc, x, k) => acc + (x.side === side ? coef[k] * f(x) : 0), 0);
+  const rowsDef = [
+    ...elements.map(el => ({label: `${el}-atomen`, l: c => sum(c, 0, x => x.atoms[el] ?? 0), r: c => sum(c, 1, x => x.atoms[el] ?? 0)})),
+    sp.some(x => x.q) && {label: 'lading', l: c => sum(c, 0, x => x.q ?? 0), r: c => sum(c, 1, x => x.q ?? 0), fmt: v => (v > 0 ? `+${v}` : `${v}`)},
+    cfg.electrons && {label: 'e⁻ afgegeven ↔ opgenomen', l: c => c[cfg.electrons.give[0]] * cfg.electrons.give[1], r: c => c[cfg.electrons.take[0]] * cfg.electrons.take[1], gold: true},
+  ].filter(Boolean);
+  const rowH = 34;
+  svg.append(s('rect', {x: 40, y: y0, width: 720, height: 32 + rowH * rowsDef.length, rx: 12, fill: 'rgba(255,255,255,.05)'}),
+    txt(330, y0 + 16, 'links', {size: 12, fill: '#8aa3bb', anchor: 'end'}), txt(470, y0 + 16, 'rechts', {size: 12, fill: '#8aa3bb', anchor: 'start'}));
+  const rowEls = rowsDef.map((r, k) => {
+    const y = y0 + 40 + rowH * k;
+    const lv = txt(330, y, '', {size: 18, weight: 700, anchor: 'end', fill: r.gold ? '#ffd54a' : '#ffffff'});
+    const rv = txt(470, y, '', {size: 18, weight: 700, anchor: 'start', fill: r.gold ? '#ffd54a' : '#ffffff'});
+    const ic = txt(400, y, '', {size: 20, weight: 800});
+    svg.append(txt(60, y, r.label, {size: 15, anchor: 'start', fill: '#b8cadb'}), lv, rv, ic);
+    return {lv, rv, ic};
+  });
+  const rows = coef => rowsDef.map(r => ({label: r.label, l: r.l(coef), r: r.r(coef), fmt: r.fmt ?? String})).map(r => ({...r, ok: r.l === r.r}));
+  return {
+    height: 32 + rowH * rowsDef.length,
+    rows,
+    update(coef) {
+      rows(coef).forEach((r, k) => {
+        rowEls[k].lv.textContent = r.fmt(r.l);
+        rowEls[k].rv.textContent = r.fmt(r.r);
+        rowEls[k].ic.textContent = r.ok ? '✓' : '≠';
+        rowEls[k].ic.setAttribute('fill', r.ok ? '#5fd38d' : '#ffb35c');
+      });
+    },
+  };
+}
+
+const BAL_REDOX = {
+  crumb: 'Volg de elektronen · boekhouden', title: 'Geen elektron gaat verloren',
+  prompt: 'Al geeft 3 e⁻ af, Cu²⁺ neemt er 2 op. Kies de coëfficiënten: geen enkel elektron mag verdwijnen of opduiken.',
+  species: [
+    {f: 'Al', side: 0, atoms: {Al: 1}, q: 0, draw: () => ball('Al', ION['Al'].color, 17)},
+    {f: 'Cu²⁺', side: 0, atoms: {Cu: 1}, q: 2, draw: () => ball('Cu²⁺', ION['Cu²⁺'].color, 17)},
+    {f: 'Al³⁺', side: 1, atoms: {Al: 1}, q: 3, draw: () => ball('Al³⁺', ION['Al³⁺'].color, 17)},
+    {f: 'Cu', side: 1, atoms: {Cu: 1}, q: 0, draw: () => ball('Cu', ION['Cu'].color, 17)},
+  ],
+  electrons: {give: [0, 3], take: [1, 2]},
+  hint: 'Zoek het kleinste getal waar 3 én 2 in passen.',
+  okText: '6 elektronen gaan van 2 Al naar 3 Cu²⁺. Atomen, lading en elektronen kloppen: <b>2 Al + 3 Cu²⁺ → 2 Al³⁺ + 3 Cu</b>.',
+};
+const BAL_CH4 = {
+  crumb: 'Station 4 · Niets verdwijnt', title: 'Maak de verbranding kloppend',
+  prompt: 'Methaan verbrandt in zuurstof. Elk atoom dat links binnenkomt, moet je rechts terugvinden.',
+  species: [
+    {f: 'CH₄', side: 0, atoms: {C: 1, H: 4}, draw: () => molecule('CH4')},
+    {f: 'O₂', side: 0, atoms: {O: 2}, draw: () => molecule('O2')},
+    {f: 'CO₂', side: 1, atoms: {C: 1, O: 2}, draw: () => molecule('CO2')},
+    {f: 'H₂O', side: 1, atoms: {H: 2, O: 1}, draw: () => molecule('H2O')},
+  ],
+  legend: [['C', '#4a4f57'], ['H', '#eef1f5'], ['O', '#e0453a']],
+  hint: 'Begin met C, dan H: 4 H links betekent 2 H₂O rechts. Tel daarna de O-atomen rechts.',
+  okText: 'Links en rechts 1 C, 4 H en 4 O: <b>CH₄ + 2 O₂ → CO₂ + 2 H₂O</b>. Er verdwijnt niets; de atomen zijn alleen anders gegroepeerd.',
+};
+
+function screenBalance(ctx, cfg) {
+  const {svg, panel} = layout('Atomen links en rechts van de pijl, met een telling');
+  const coef = cfg.species.map(() => 1);
+  const V = viz(svg, 'balance', cfg);
+  V.update(coef);
+  const outs = [];
+  const stepper = k => {
+    const f = cfg.species[k].f;
+    outs[k] = h('output', {class: 'stp-v'}, '1');
+    return h('span', {class: 'stp'},
+      h('button', {class: 'stp-b', type: 'button', 'aria-label': `Minder ${f}`, onclick: () => bump(k, -1)}, '−'),
+      outs[k],
+      h('button', {class: 'stp-b', type: 'button', 'aria-label': `Meer ${f}`, onclick: () => bump(k, 1)}, '+'),
+      h('span', {class: 'stp-f'}, f));
+  };
+  const sideRow = side => {
+    const row = h('div', {class: 'eq-side'});
+    cfg.species.forEach((x, k) => {
+      if (x.side !== side) return;
+      if (row.childElementCount) row.append(h('span', {class: 'op'}, '+'));
+      row.append(stepper(k));
+    });
+    return row;
+  };
+  const fb = h('div', {class: 'feedback', role: 'status', 'aria-live': 'polite'});
+  const check = h('button', {class: 'btn', onclick: doCheck}, 'Controleer');
+  const next = h('button', {class: 'btn secondary', hidden: true, onclick: () => ctx.next()}, ctx.nextLabel);
+  panel.append(h('p', {class: 'crumb'}, cfg.crumb), h('h1', {}, cfg.title), h('p', {class: 'prompt', html: cfg.prompt}),
+    h('div', {class: 'eq'}, sideRow(0), h('div', {class: 'eq-arrow'}, '→'), sideRow(1)), fb, h('div', {class: 'row'}, check, next));
+  function bump(k, d) {
+    coef[k] = Math.max(1, Math.min(9, coef[k] + d));
+    outs[k].textContent = coef[k];
+    V.update(coef);
+  }
+  function doCheck() {
+    const bad = V.rows(coef).find(r => !r.ok);
+    const g = coef.reduce(gcd);
+    next.hidden = false;
+    if (!bad && g === 1) {
+      fb.className = 'feedback ok';
+      fb.innerHTML = OK + cfg.okText;
+      check.hidden = true;
+      next.className = 'btn';
+      next.focus({preventScroll: true});
+    } else {
+      fb.className = 'feedback nok';
+      fb.innerHTML = !bad
+        ? `${NOK}Alles klopt, maar het kan eenvoudiger: deel alle coëfficiënten door ${g}.`
+        : `${NOK}${bad.label[0].toUpperCase() + bad.label.slice(1)} klopt nog niet: links ${bad.fmt(bad.l)}, rechts ${bad.fmt(bad.r)}. ${cfg.hint}`;
+    }
+  }
+}
+
+/* =====================================================================
+   B1 / C3 · Reageert het? Bekerglas + zoombel met ionen
+   ===================================================================== */
+const SCEN = {
+  agcl: {
+    sol: ['NaCl', 'AgNO₃'], ions: [['Na⁺', 5], ['Cl⁻', 5], ['Ag⁺', 5], ['NO₃⁻', 5]], type: 'neerslag', pair: ['Ag⁺', 'Cl⁻'], eq: 'Ag⁺ + Cl⁻ → AgCl↓',
+    ok: 'Ag⁺ en Cl⁻ komen elkaar nu voor het eerst tegen. Samen vormen ze een rooster (AgCl) dat steviger is dan "opgelost zijn": een wit <b>neerslag</b>. Na⁺ en NO₃⁻ blijven gewoon zwemmen.',
+    nok: 'De drijfveer is een <b>neerslag</b>. Ag⁺ en Cl⁻ komen elkaar nu voor het eerst tegen en vormen AgCl, dat niet oplost. Na⁺ en NO₃⁻ blijven zwemmen.',
+  },
+  water: {
+    sol: ['NaOH', 'HCl'], ions: [['Na⁺', 5], ['OH⁻', 5], ['H₃O⁺', 5], ['Cl⁻', 5]], type: 'water', eq: 'H₃O⁺ + OH⁻ → 2 H₂O',
+    ok: 'H₃O⁺ geeft een proton (H⁺) door aan OH⁻. Zo ontstaat <b>water</b>, een heel stabiele molecule. De beker wordt warm. Na⁺ en Cl⁻ blijven zwemmen.',
+    nok: 'Zuur + base: H₃O⁺ geeft een proton door aan OH⁻ en er ontstaat <b>water</b>. Dat is de drijfveer. Na⁺ en Cl⁻ blijven zwemmen.',
+  },
+  gas: {
+    sol: ['Na₂CO₃', 'HCl'], ions: [['Na⁺', 6], ['CO₃²⁻', 3], ['H₃O⁺', 6], ['Cl⁻', 6]], type: 'gas', eq: 'CO₃²⁻ + 2 H₃O⁺ → CO₂↑ + 3 H₂O',
+    ok: 'H₃O⁺ geeft protonen aan CO₃²⁻. Het H₂CO₃ dat zo ontstaat, valt uiteen in water en CO₂. Dat <b>gas</b> ontsnapt en komt niet terug: daarom bruist het.',
+    nok: 'CO₃²⁻ neemt protonen op van H₃O⁺. Het H₂CO₃ valt uiteen in water en <b>CO₂-gas</b>, dat ontsnapt. Daarom bruist het.',
+  },
+  geen: {
+    sol: ['NaCl', 'KNO₃'], ions: [['Na⁺', 5], ['Cl⁻', 5], ['K⁺', 5], ['NO₃⁻', 5]], type: 'geen', eq: 'Geen drijfveer: alle ionen blijven zwemmen',
+    ok: 'Geen enkel nieuw paar is stabieler dan "opgelost zijn": KCl en NaNO₃ lossen allebei op. Er ontstaat geen water of gas, en niemand grijpt elektronen. <b>Geen drijfveer, geen reactie.</b>',
+    nok: 'KCl en NaNO₃ lossen op (geen neerslag), er is geen H₃O⁺ of OH⁻ (geen water) en geen CO₃²⁻ (geen gas). Dus: <b>geen reactie</b>. Alle ionen blijven zwemmen.',
+  },
+};
+const MIX_OPTIONS = [
+  {label: 'Neerslag', value: 'neerslag'}, {label: 'Water', value: 'water'}, {label: 'Gas', value: 'gas'},
+  {label: 'e⁻ springen over', value: 'e'}, {label: 'Geen reactie', value: 'geen'},
+];
+
+function mixViz(svg, sc, {instant = false} = {}) {
+  const cx = 470, cy = 250, R = 200;
+  const B = beakerMacro(svg, {x: 45, y: 190, w: 150, h: 220, liquid: '#9cc9ee', level: .68, opacity: .4});
+  svg.append(txt(120, 445, `${sc.sol[0]} + ${sc.sol[1]}`, {size: 15, fill: '#9fb7cf'}));
+  const Z = zoomView(svg, {cx, cy, R, from: [150, 345]});
+  const parts = [], taken = [];
+  sc.ions.forEach(([lbl, n], k) => {
+    for (let j = 0; j < n; j++) {
+      const [x, y] = spot(cx, cy, R - 26, taken);
+      const p = ion(lbl, x, y);
+      Z.layer.append(p.g);
+      parts.push(p);
+      if (k >= 2 && !instant && !RM) { // de tweede oplossing wordt erbij gegoten
+        p.set(x, cy - R - 40 - Math.random() * 120);
+        moveTo(p, x, y, 900 + Math.random() * 700).then(() => { p.busy = false; });
+      }
+    }
+  });
+  swim(parts, {cx, cy, R});
+  const v = {svg, B, Z, parts, cx, cy, R, sc, t: ms => (instant ? 0 : ms), noBanner: instant};
+  v.react = () => REACT[sc.type](v);
+  v.dim = (label, on) => parts.filter(p => p.label === label).forEach(p => p.g.classList.toggle('dim', on));
+  return v;
+}
+function toWater(p) {
+  p.relabel('H₂O');
+  p.sc = 12 / p.r;
+  p.set(p.x, p.y);
+  p.g.style.opacity = .55;
+  p.busy = false;
+}
+async function hop(v, from, to) {
+  const pr = new P(protonDot(), 4, from.x, from.y);
+  v.Z.layer.append(pr.g);
+  await moveTo(pr, to.x, to.y, v.t(350));
+  pr.g.remove();
+}
+const REACT = {
+  async neerslag(v) {
+    const [ca, an] = v.sc.pair;
+    const A = v.parts.filter(p => p.label === ca), C = v.parts.filter(p => p.label === an);
+    const n = Math.min(A.length, C.length), sites = [[], []];
+    for (let row = 0; row < 2; row++) for (let col = 0; col < n; col++) sites[(row + col) % 2].push([v.cx - (n - 1) * 18 + col * 36, v.cy + v.R - 48 - row * 35]);
+    const latticeTop = v.cy + v.R - 48 - 35 - 22;
+    for (const p of v.parts) if (!A.slice(0, n).includes(p) && !C.slice(0, n).includes(p)) p.maxY = latticeTop - p.r;
+    const cloud = s('rect', {x: v.B.x + 5, y: v.B.top + 2, width: v.B.w - 10, height: v.B.bottom - v.B.top - 6, rx: 8, fill: '#ffffff', opacity: 0});
+    const layer = s('rect', {x: v.B.x + 7, y: v.B.bottom - 20, width: v.B.w - 14, height: 15, rx: 5, fill: '#f4f6f8', opacity: 0});
+    v.B.g.append(cloud, layer);
+    fade(cloud, .45, v.t(800));
+    await Promise.all(range(n).map(async k => {
+      await wait(v.t(k * 350));
+      const a = A[k], c = C[k];
+      a.busy = c.busy = true;
+      const mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2;
+      await Promise.all([moveTo(a, mx - a.r, my, v.t(600)), moveTo(c, mx + c.r, my, v.t(600))]);
+      await Promise.all([moveTo(a, ...sites[0][k], v.t(900)), moveTo(c, ...sites[1][k], v.t(900))]);
+    }));
+    fade(cloud, .12, v.t(900));
+    fade(layer, .9, v.t(900));
+    if (!v.noBanner) banner(v.svg, v.cx, 30, v.sc.eq);
+  },
+  async water(v) {
+    const A = v.parts.filter(p => p.label === 'H₃O⁺'), C = v.parts.filter(p => p.label === 'OH⁻');
+    const warm = s('rect', {x: v.B.x + 5, y: v.B.top + 2, width: v.B.w - 10, height: v.B.bottom - v.B.top - 6, rx: 8, fill: '#ff9a5a', opacity: 0});
+    v.B.g.append(warm);
+    await Promise.all(range(Math.min(A.length, C.length)).map(async k => {
+      await wait(v.t(k * 400));
+      const a = A[k], c = C[k];
+      a.busy = c.busy = true;
+      const mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2;
+      await Promise.all([moveTo(a, mx - 18, my, v.t(600)), moveTo(c, mx + 18, my, v.t(600))]);
+      await hop(v, a, c);
+      toWater(a); toWater(c);
+    }));
+    fade(warm, .14, v.t(800));
+    const t = txt(120, 172, 'wordt warm', {size: 15, fill: '#ffb07a', weight: 700, opacity: 0});
+    v.svg.append(t);
+    fade(t, 1, v.t(600));
+    if (!v.noBanner) banner(v.svg, v.cx, 30, v.sc.eq);
+  },
+  async gas(v) {
+    const Hs = v.parts.filter(p => p.label === 'H₃O⁺'), Cs = v.parts.filter(p => p.label === 'CO₃²⁻');
+    bubbles(v);
+    await Promise.all(Cs.map(async (c, k) => {
+      await wait(v.t(k * 700));
+      const h1 = Hs[2 * k], h2 = Hs[2 * k + 1];
+      c.busy = true;
+      await Promise.all([moveTo(h1, c.x - 36, c.y - 8, v.t(700)), moveTo(h2, c.x + 36, c.y + 8, v.t(700))]);
+      await hop(v, h1, c);
+      await hop(v, h2, c);
+      toWater(h1); toWater(h2);
+      const w = ion('H₂O', c.x, c.y + 24);
+      v.Z.layer.append(w.g);
+      v.parts.push(w);
+      toWater(w);
+      c.relabel('CO₂');
+      c.g.classList.add('bubble');
+      await moveTo(c, c.x + (Math.random() - .5) * 40, v.cy - v.R - 30, v.t(1600));
+      c.gone = true;
+      c.g.remove();
+    }));
+    if (!v.noBanner) banner(v.svg, v.cx, 30, v.sc.eq);
+  },
+  async geen(v) {
+    await wait(v.t(300));
+    if (!v.noBanner) banner(v.svg, v.cx, 30, v.sc.eq);
+  },
+};
+async function bubbles(v) {
+  if (RM || !v.t(1)) return;
+  for (let k = 0; k < 16; k++) {
+    await wait(180);
+    const x = v.B.x + 20 + Math.random() * (v.B.w - 40);
+    const b = s('circle', {cx: x, cy: v.B.bottom - 10, r: 2 + Math.random() * 3, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.5, opacity: .9});
+    v.B.g.append(b);
+    tween(1200, t => { b.setAttribute('cy', v.B.bottom - 10 - t * (v.B.bottom - v.B.top - 14)); b.setAttribute('opacity', .9 - t * .6); }, x2 => x2)
+      .then(() => b.remove());
+  }
+}
+
+function screenMix(ctx, keys, crumb = 'Reageert het?') {
+  let i = 0;
+  function run() {
+    const sc = SCEN[keys[i]];
+    const {svg, panel} = layout(`Bekerglas met ${sc.sol[0]} en ${sc.sol[1]}, ingezoomd op de ionen`);
+    const v = viz(svg, 'mix', sc);
+    questionUI(panel, {
+      crumb: keys.length > 1 ? `${crumb} · proef ${i + 1} van ${keys.length}` : crumb,
+      title: 'Reageert het?',
+      prompt: `Je giet <b>${sc.sol[1]}</b>-oplossing bij <b>${sc.sol[0]}</b>-oplossing. Kijk welke ionen elkaar nu tegenkomen. Wat is de drijfveer?`,
+      options: MIX_OPTIONS, correct: sc.type,
+      feedback: (val, ok) => (ok ? OK + sc.ok : NOK + sc.nok),
+      onAnswer: () => v.react(),
+      nextLabel: i < keys.length - 1 ? 'Volgende proef' : ctx.nextLabel,
+      onNext: () => { if (i < keys.length - 1) { i++; run(); } else ctx.next(); },
+    });
+  }
+  run();
+}
+
+/* =====================================================================
+   B2 · Netto-ionenvergelijking: schrap de toeschouwers
+   ===================================================================== */
+const NET = [
+  {scen: 'agcl', left: ['Ag⁺', 'NO₃⁻', 'Na⁺', 'Cl⁻'], products: ['AgCl↓'], spect: ['Na⁺', 'NO₃⁻'], net: 'Ag⁺ + Cl⁻ → AgCl↓', where: {'Ag⁺': 'AgCl', 'Cl⁻': 'AgCl'}},
+  {scen: 'water', left: ['H₃O⁺', 'Cl⁻', 'Na⁺', 'OH⁻'], products: ['2 H₂O'], spect: ['Na⁺', 'Cl⁻'], net: 'H₃O⁺ + OH⁻ → 2 H₂O', where: {'H₃O⁺': 'H₂O', 'OH⁻': 'H₂O'}},
+];
+function screenNet(ctx) {
+  let i = 0;
+  function run() {
+    const it = NET[i];
+    const {svg, panel} = layout('Bekerglas na de reactie, ingezoomd op de ionen');
+    const v = viz(svg, 'mix', SCEN[it.scen], {instant: true});
+    v.react();
+    const struck = new Set(), mirrors = [];
+    const join = list => list.flatMap((el, k) => (k ? [h('span', {class: 'op'}, '+'), el] : [el]));
+    const left = join(it.left.map(ionLbl => {
+      const b = h('button', {class: 'tok', type: 'button', 'aria-pressed': 'false', onclick: () => toggle(ionLbl, b)}, ionLbl);
+      return b;
+    }));
+    const right = join([
+      ...it.products.map(p => h('span', {class: 'tok static'}, p)),
+      ...it.spect.map(ionLbl => { const m = h('span', {class: 'tok static'}, ionLbl); m.dataset.ion = ionLbl; mirrors.push(m); return m; }),
+    ]);
+    const fb = h('div', {class: 'feedback', role: 'status', 'aria-live': 'polite'});
+    const check = h('button', {class: 'btn', onclick: doCheck}, 'Controleer');
+    const next = h('button', {class: 'btn secondary', hidden: true, onclick: () => { if (i < NET.length - 1) { i++; run(); } else ctx.next(); }},
+      i < NET.length - 1 ? 'Volgende vergelijking' : ctx.nextLabel);
+    panel.append(h('p', {class: 'crumb'}, `Netto-ionenvergelijking · ${i + 1} van ${NET.length}`), h('h1', {}, 'Wie doet er niet mee?'),
+      h('p', {class: 'prompt'}, 'Tik op de toeschouwers: ionen die vóór én na de reactie gewoon rondzwemmen. Wat overblijft, is de netto-ionenvergelijking.'),
+      h('div', {class: 'eqline'}, ...left), h('div', {class: 'eqline'}, h('span', {class: 'op arrow'}, '→'), ...right),
+      fb, h('div', {class: 'row'}, check, next));
+    function toggle(lbl, b) {
+      const on = !struck.has(lbl);
+      if (on) struck.add(lbl); else struck.delete(lbl);
+      b.setAttribute('aria-pressed', String(on));
+      mirrors.filter(m => m.dataset.ion === lbl).forEach(m => m.classList.toggle('struck', on));
+      v.dim(lbl, on);
+    }
+    function doCheck() {
+      const wrongPick = [...struck].find(x => !it.spect.includes(x));
+      const missing = it.spect.find(x => !struck.has(x));
+      next.hidden = false;
+      if (!wrongPick && !missing) {
+        fb.className = 'feedback ok';
+        fb.innerHTML = `${OK}Netto blijft over: <b>${it.net}</b>. Toeschouwers staan links én rechts onveranderd, dus je mag ze schrappen, net zoals in een gewone vergelijking.`;
+        check.hidden = true;
+        next.className = 'btn';
+        next.focus({preventScroll: true});
+      } else {
+        fb.className = 'feedback nok';
+        fb.innerHTML = wrongPick
+          ? `${NOK}${wrongPick} doet wél mee: het zit rechts in ${it.where[wrongPick]}.`
+          : `${NOK}${missing} staat links én rechts onveranderd. Ook dat is een toeschouwer.`;
+      }
+    }
+  }
+  run();
+}
+
+/* =====================================================================
+   C0 · Leerpad: kaart met vier stations
+   ===================================================================== */
+const STATIONS = [
+  {n: 1, name: 'Volle buitenschil', sub: 'atomen willen 8 buitenelektronen', x: 120, y: 385, status: 'done', icon: 'shell', lbl: 'below'},
+  {n: 2, name: 'Wie trekt harder?', sub: 'elektronegativiteit', x: 315, y: 235, status: 'now', icon: 'tug', lbl: 'above'},
+  {n: 3, name: 'Een reactie heeft een drijfveer', sub: 'neerslag · water · gas · e⁻', x: 520, y: 335, status: 'lock', icon: 'beaker', lbl: 'below'},
+  {n: 4, name: 'Niets verdwijnt', sub: 'kloppend maken = boekhouden', x: 680, y: 140, status: 'lock', icon: 'scale', lbl: 'above'},
+];
+const STATUS = {done: ['#5fd38d', 'Afgewerkt'], now: ['#ffd54a', 'Bezig'], lock: ['#56708c', 'Op slot']};
+
+function stationIcon(kind) {
+  const g = s('g');
+  if (kind === 'shell') {
+    g.append(s('circle', {r: 22, fill: 'none', stroke: '#8fb1d1', 'stroke-width': 1.5, 'stroke-dasharray': '3 3'}), ball('', '#3cb44b', 9));
+    for (const a of [-90, 0, 90, 180]) for (const o of [-14, 14]) g.append(electron(22 * cosd(a + o), 22 * sind(a + o), 3));
+  } else if (kind === 'tug') {
+    const l = ball('', '#eef1f5', 8), r = ball('', '#e0453a', 11);
+    l.setAttribute('transform', 'translate(-18 0)');
+    r.setAttribute('transform', 'translate(17 0)');
+    g.append(s('line', {x1: -18, y1: 0, x2: 17, y2: 0, stroke: '#b08d57', 'stroke-width': 3, 'stroke-dasharray': '4 3'}), l, r, electron(4, -4, 3), electron(4, 4, 3));
+  } else if (kind === 'beaker') {
+    g.append(s('rect', {x: -13, y: -2, width: 26, height: 19, rx: 4, fill: '#9cc9ee', opacity: .55}),
+      s('path', {d: 'M-17 -20 Q-14 -19 -14 -15 V13 Q-14 19 -8 19 H8 Q14 19 14 13 V-15 Q14 -19 17 -20', fill: 'none', stroke: '#cfe0f0', 'stroke-width': 2.5}),
+      s('circle', {cx: -4, cy: 6, r: 3, fill: 'none', stroke: '#fff', 'stroke-width': 1.5}),
+      s('circle', {cx: 5, cy: -6, r: 2.5, fill: 'none', stroke: '#fff', 'stroke-width': 1.5}),
+      s('circle', {cx: 0, cy: -16, r: 2, fill: 'none', stroke: '#fff', 'stroke-width': 1.5}));
+  } else {
+    g.append(s('path', {d: 'M0 -14 L-7 17 H7 Z', fill: '#9fb7cf'}),
+      s('line', {x1: -22, y1: -12, x2: 22, y2: -12, stroke: '#cfe0f0', 'stroke-width': 3, 'stroke-linecap': 'round'}),
+      s('path', {d: 'M-22 -12 L-29 2 H-15 Z M22 -12 L15 2 H29 Z', fill: 'none', stroke: '#cfe0f0', 'stroke-width': 1.5}),
+      s('path', {d: 'M-30 2 Q-22 10 -14 2 M14 2 Q22 10 30 2', fill: '#ffd54a', stroke: '#ffd54a', 'stroke-width': 1.5}));
+  }
+  return g;
+}
+
+function screenMap(ctx) {
+  const {svg, panel} = layout('Leerpad met vier stations');
+  svg.append(txt(40, 46, 'Van atoom tot reactie', {size: 22, weight: 800, anchor: 'start', fill: '#ffffff'}),
+    txt(40, 70, 'vier principes, één pad', {size: 14, anchor: 'start', fill: '#8aa3bb'}));
+  const full = 'M120 385 C 220 385, 215 235, 315 235 C 415 235, 420 335, 520 335 C 620 335, 600 140, 680 140 C 720 140, 740 110, 765 90';
+  const done = 'M120 385 C 220 385, 215 235, 315 235';
+  svg.append(s('path', {d: full, fill: 'none', stroke: '#1d3550', 'stroke-width': 16, 'stroke-linecap': 'round'}),
+    s('path', {d: full, fill: 'none', stroke: '#3d6189', 'stroke-width': 2, 'stroke-dasharray': '2 10', 'stroke-linecap': 'round'}),
+    s('path', {d: done, fill: 'none', stroke: '#ffd54a', 'stroke-width': 5, 'stroke-linecap': 'round', opacity: .75}));
+  for (const st of STATIONS) {
+    const [col] = STATUS[st.status];
+    const g = s('g', {class: 'station', tabindex: 0, role: 'button', 'aria-label': `Station ${st.n}: ${st.name}`, transform: `translate(${st.x} ${st.y})`});
+    if (st.status === 'now') g.append(s('circle', {r: 52, fill: 'none', stroke: col, 'stroke-width': 3, class: 'pulse'}));
+    g.append(s('circle', {r: 44, fill: '#12263b', stroke: col, 'stroke-width': 3, class: 'st-ring'}));
+    const ic = stationIcon(st.icon);
+    if (st.status === 'lock') ic.setAttribute('opacity', .5);
+    g.append(ic, s('circle', {cx: -32, cy: -32, r: 13, fill: col}), txt(-32, -27, String(st.n), {size: 14, weight: 800, fill: '#12263b'}));
+    if (st.status === 'done') g.append(s('circle', {cx: 32, cy: -32, r: 12, fill: col}), txt(32, -27, '✓', {size: 14, weight: 800, fill: '#12263b'}));
+    if (st.status === 'lock') {
+      g.append(s('g', {transform: 'translate(32 -31)'}, s('circle', {r: 12, fill: col}),
+        s('rect', {x: -5, y: -1.5, width: 10, height: 8, rx: 1.5, fill: '#12263b'}),
+        s('path', {d: 'M-3.2 -1.5 V-4 a3.2 3.2 0 0 1 6.4 0 V-1.5', fill: 'none', stroke: '#12263b', 'stroke-width': 1.8})));
+    }
+    const ny = st.lbl === 'below' ? 66 : -80;
+    g.append(txt(0, ny, st.name, {size: 16, weight: 700, fill: '#e6eef6'}), txt(0, ny + 18, st.sub, {size: 13, fill: '#8aa3bb'}));
+    g.addEventListener('click', () => ctx.goStation(st.n));
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.goStation(st.n); } });
+    svg.append(g);
+  }
+  panel.append(h('p', {class: 'crumb'}, 'Leerpad'), h('h1', {}, 'Waarom reageert dit?'),
+    h('p', {class: 'prompt'}, 'Chemie is geen natte vingerwerk. Met vier principes voorspel je bijna elke reactie van dit jaar. Kies een station.'),
+    h('ol', {class: 'stations'}, ...STATIONS.map(st => {
+      const [, label] = STATUS[st.status];
+      return h('li', {}, h('button', {class: 'station-btn', onclick: () => ctx.goStation(st.n)},
+        h('span', {class: 'num'}, String(st.n)), h('span', {class: 'lbl'}, st.name), h('span', {class: `pill ${st.status}`}, label)));
+    })),
+    h('p', {class: 'note'}, 'Mock-up: alle stations staan open.'));
+}
+
+/* =====================================================================
+   C1 · Volle buitenschil (schillenmodel)
+   ===================================================================== */
+function shellViz(svg, sym) {
+  const el = EL[sym], cx = 400, cy = 215, n = el.shells.length;
+  const radii = n === 2 ? [66, 108] : [58, 92, 128];
+  const outerR = radii[n - 1];
+  const rings = radii.map((r, k) => {
+    const c = s('circle', {cx, cy, r, fill: 'none', stroke: k === n - 1 ? '#8fb1d1' : '#4d6a86', 'stroke-width': k === n - 1 ? 2 : 1.2, 'stroke-dasharray': k === n - 1 ? '5 5' : null});
+    svg.append(c);
+    return c;
+  });
+  const inner = [];
+  el.shells.slice(0, -1).forEach((cnt, k) => {
+    for (let j = 0; j < cnt; j++) {
+      const a = j * 360 / cnt + (cnt === 2 ? 0 : 22.5);
+      const e = s('circle', {cx: cx + radii[k] * cosd(a), cy: cy + radii[k] * sind(a), r: 4, fill: '#c9a640', opacity: .75});
+      svg.append(e);
+      inner.push({k, e});
+    }
+  });
+  const val = el.shells.at(-1);
+  const slotA = [[-90, -12], [0, -12], [90, -12], [180, -12], [-90, 12], [0, 12], [90, 12], [180, 12]].map(([b, o]) => b + o);
+  const slots = slotA.map((a, k) => {
+    const x = cx + outerR * cosd(a), y = cy + outerR * sind(a);
+    const empty = s('circle', {cx: x, cy: y, r: 6, fill: 'none', stroke: '#8fb1d1', 'stroke-dasharray': '2 2', opacity: k < val ? 0 : .8});
+    svg.append(empty);
+    return {x, y, empty};
+  });
+  const outer = range(val).map(k => { const e = new P(electron(), 5.5, slots[k].x, slots[k].y); svg.append(e.g); return e; });
+  const core = ball(sym, el.color, 30);
+  core.setAttribute('transform', `translate(${cx} ${cy})`);
+  svg.append(core);
+  const cfgT = txt(cx, cy + outerR + 42, el.shells.join(','), {size: 24, weight: 800});
+  const info = txt(cx, cy - outerR - 22, `buitenschil: ${val} van 8`, {size: 16, fill: '#9fb7cf', weight: 600});
+  svg.append(cfgT, info,
+    s('circle', {cx: 250, cy: 470, r: 4, fill: '#c9a640'}), txt(262, 475, 'binnenschillen', {size: 13, anchor: 'start', fill: '#9fb7cf'}),
+    electron(410, 470, 5), txt(422, 475, 'buitenschil (valentie-elektronen)', {size: 13, anchor: 'start', fill: '#9fb7cf'}));
+  return {
+    async gain(k, label) {
+      await Promise.all(range(k).map(async j => {
+        await wait(j * 350);
+        const sl = slots[val + j];
+        const e = new P(electron(), 5.5, 760, 40);
+        svg.append(e.g);
+        await moveTo(e, sl.x, sl.y, 900);
+        sl.empty.setAttribute('opacity', 0);
+      }));
+      core.setLabel(label);
+      cfgT.textContent = [...el.shells.slice(0, -1), val + k].join(',');
+      info.textContent = 'buitenschil: 8 van 8 ✓';
+      info.setAttribute('fill', '#ffd54a');
+      rings[n - 1].setAttribute('stroke', '#ffd54a');
+    },
+    async lose(k, label) {
+      await Promise.all(outer.slice(-k).map(async (e, j) => {
+        await wait(j * 350);
+        await moveTo(e, 760, 40, 900);
+        e.g.remove();
+      }));
+      for (const sl of slots) sl.empty.setAttribute('opacity', 0);
+      fade(rings[n - 1], 0, 500);
+      core.setLabel(label);
+      cfgT.textContent = el.shells.slice(0, -1).join(',');
+      cfgT.setAttribute('y', cy + radii[n - 2] + 42);
+      rings[n - 2].setAttribute('stroke', '#ffd54a');
+      rings[n - 2].setAttribute('stroke-width', 2);
+      inner.filter(x => x.k === n - 2).forEach(x => { x.e.setAttribute('fill', '#ffd54a'); x.e.setAttribute('opacity', 1); });
+      info.setAttribute('y', cy - radii[n - 2] - 22);
+      info.textContent = 'nieuwe buitenschil: 8 van 8 ✓';
+      info.setAttribute('fill', '#ffd54a');
+    },
+  };
+}
+
+function screenShells(ctx) {
+  const ITEMS = [
+    {
+      sym: 'O', correct: 'O²⁻', act: V => V.gain(2, 'O²⁻'),
+      options: [['O²⁻', '2 elektronen erbij → O²⁻'], ['O⁶⁺', '6 elektronen eraf → O⁶⁺'], ['O⁻', '1 elektron erbij → O⁻']],
+      ok: 'O heeft <b>2,6</b>. Met 2 erbij is de buitenschil vol (2,8). Dat is veel makkelijker dan er 6 afgeven.',
+      nok: 'O heeft <b>2,6</b>: er ontbreken 2 elektronen. 2 opnemen kost veel minder dan 6 afgeven, en O trekt hard aan elektronen (hoge EN). Dus O²⁻.',
+    },
+    {
+      sym: 'Mg', correct: 'Mg²⁺', act: V => V.lose(2, 'Mg²⁺'),
+      options: [['Mg²⁺', '2 elektronen eraf → Mg²⁺'], ['Mg⁶⁻', '6 elektronen erbij → Mg⁶⁻'], ['Mg²⁻', '2 elektronen erbij → Mg²⁻']],
+      ok: 'Mg heeft <b>2,8,2</b>. 2 afgeven is veel makkelijker dan 6 opnemen. Dan wordt de volle schil eronder de buitenschil: Mg²⁺ (2,8).',
+      nok: 'Mg heeft <b>2,8,2</b>. Geeft Mg de 2 buitenste elektronen af, dan is de schil eronder (8) meteen vol. Dat is veel makkelijker dan 6 opnemen. Dus Mg²⁺.',
+    },
+  ];
+  function example() {
+    const {svg, panel} = layout('Schillenmodel van chloor');
+    const V = viz(svg, 'shell', 'Cl');
+    infoUI(panel, {
+      crumb: 'Station 1 · uitgewerkt voorbeeld', title: 'Kijk eerst: chloor',
+      html: 'Cl heeft 17 elektronen: <b>2,8,7</b>. In de buitenschil ontbreekt er <b>1</b>.<br><br>1 elektron opnemen is veel makkelijker dan er 7 afgeven. Cl neemt er dus 1 op en wordt <b>Cl⁻</b> (2,8,8): een volle buitenschil.',
+      button: 'Probeer zelf', onClick: () => item(0),
+    });
+    wait(700).then(() => V.gain(1, 'Cl⁻'));
+  }
+  function item(i) {
+    const it = ITEMS[i];
+    const {svg, panel} = layout(`Schillenmodel van ${it.sym}`);
+    const V = viz(svg, 'shell', it.sym);
+    questionUI(panel, {
+      crumb: `Station 1 · Volle buitenschil · ${i + 1} van ${ITEMS.length}`, title: `Welk ion vormt ${it.sym}?`,
+      prompt: `Kijk naar de buitenschil van ${it.sym}. Wat is de makkelijkste weg naar een volle buitenschil?`,
+      options: it.options.map(([value, label]) => ({value, label})), correct: it.correct, oneCol: true,
+      feedback: (v, ok) => (ok ? OK + it.ok : NOK + it.nok),
+      onAnswer: () => it.act(V),
+      nextLabel: i < ITEMS.length - 1 ? 'Volgende' : ctx.nextLabel,
+      onNext: () => (i < ITEMS.length - 1 ? item(i + 1) : ctx.next()),
+    });
+  }
+  example();
+}
+
+/* =====================================================================
+   Mock-up-schil: concepten, schermen, toestellen
+   ===================================================================== */
+const CONCEPTS = {
+  A: {name: 'A · Volg de elektronen', screens: [
+    ['Touwtrekken', c => screenTug(c)],
+    ['Redox in het bekerglas', screenRedox],
+    ['Elektronen boekhouden', c => screenBalance(c, BAL_REDOX)],
+  ]},
+  B: {name: 'B · Reageert het?', screens: [
+    ['Reageert het?', c => screenMix(c, ['agcl', 'water', 'gas', 'geen'])],
+    ['Netto-ionenvergelijking', screenNet],
+  ]},
+  C: {name: 'C · Leerpad', screens: [
+    ['Kaart', screenMap],
+    ['Station 1 · Buitenschil', screenShells],
+    ['Station 2 · Wie trekt harder?', c => screenTug(c, [{a: 'H', b: 'O', type: 'polair'}], 'Station 2 · Wie trekt harder?')],
+    ['Station 3 · Drijfveer', c => screenMix(c, ['water'], 'Station 3 · Drijfveer')],
+    ['Station 4 · Niets verdwijnt', c => screenBalance(c, BAL_CH4)],
+  ]},
+};
+const ORDER = ['A', 'B', 'C'];
+const DEVICES = {digibord: [1920, 870], chromebook: [1366, 550], ipadL: [1024, 610], ipadP: [768, 870], phone: [390, 670]};
+const state = {c: 'A', i: 0, device: 'chromebook', mode: HAS_GL ? '3d' : '2d'};
+const hashOf = () => `#${state.c}${state.i + 1}:${state.device}:${state.mode}`;
+const $ = id => document.getElementById(id);
+
+function go(c, i) {
+  state.c = c; state.i = i;
+  const list = CONCEPTS[c].screens;
+  let ctx;
+  if (c === 'C' && i > 0) ctx = {next: () => go('C', 0), nextLabel: 'Terug naar de kaart'};
+  else if (i < list.length - 1) ctx = {next: () => go(c, i + 1), nextLabel: `Naar scherm ${i + 2}`};
+  else { const nc = ORDER[(ORDER.indexOf(c) + 1) % ORDER.length]; ctx = {next: () => go(nc, 0), nextLabel: `Naar concept ${nc}`}; }
+  ctx.goStation = n => go('C', n);
+  renderNav();
+  history.replaceState(null, '', hashOf());
+  list[i][1](ctx);
+}
+function renderNav() {
+  $('tabs').replaceChildren(...ORDER.map(c => h('button', {'aria-pressed': String(c === state.c), onclick: () => go(c, 0)}, CONCEPTS[c].name)));
+  $('pills').replaceChildren(...CONCEPTS[state.c].screens.map(([name], i) =>
+    h('button', {'aria-pressed': String(i === state.i), onclick: () => go(state.c, i)}, `${i + 1}. ${name}`)));
+  $('modes').replaceChildren(...['3d', '2d'].map(md => h('button', {
+    'aria-pressed': String(md === state.mode), disabled: md === '3d' && !HAS_GL, title: md === '3d' && !HAS_GL ? 'WebGL is niet beschikbaar' : null,
+    onclick: () => { state.mode = md; go(state.c, state.i); },
+  }, md.toUpperCase())));
+}
+function fit() {
+  const [w, hh] = DEVICES[state.device];
+  const r = $('stage').getBoundingClientRect();
+  const sc = Math.min(1, (r.width - 28) / w, (r.height - 28) / hh);
+  Object.assign($('frame').style, {width: `${w}px`, height: `${hh}px`, transform: `scale(${sc})`});
+  Object.assign($('wrap').style, {width: `${w * sc}px`, height: `${hh * sc}px`});
+  $('scale').textContent = sc < .999 ? `getoond op ${Math.round(sc * 100)} %` : 'ware grootte';
+}
+$('device').addEventListener('change', e => {
+  state.device = e.target.value;
+  history.replaceState(null, '', hashOf());
+  fit();
+});
+addEventListener('resize', fit);
+addEventListener('keydown', e => {
+  if (e.target.closest?.('select, input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^[1-9]$/.test(e.key)) {
+    const b = app.querySelector(`.opt[data-key="${e.key}"]:not(:disabled)`);
+    if (b) { e.preventDefault(); b.click(); }
+  }
+});
+
+const m = location.hash.match(/^#([ABC])(\d)(?::(\w+))?(?::(2d|3d))?/);
+if (m?.[3] && DEVICES[m[3]]) state.device = m[3];
+if (m?.[4] === '2d' || !HAS_GL) state.mode = '2d';
+$('device').value = state.device;
+fit();
+if (m && CONCEPTS[m[1]].screens[+m[2] - 1]) go(m[1], +m[2] - 1); else go('A', 0);
+</script>
+</body>
+</html>

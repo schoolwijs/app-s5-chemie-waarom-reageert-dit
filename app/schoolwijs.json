@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "id": "chemie-waarom-reageert-dit",
+  "title": "Waarom reageert dit?",
+  "summary": "Voorspel reacties met vier principes: volle buitenschil, wie trekt harder, drijfveer en niets verdwijnt.",
+  "description": "Chemie voor de derde graad (uitgebreide chemie). Leerlingen zien atomen, ionen en elektronen in 3D en voorspellen zelf: welk ion vormt een atoom, welke binding ontstaat, reageren twee oplossingen, welke kant gaan de elektronen op, en hoe maak je een reactie kloppend.",
+  "cover": "cover.svg",
+  "languages": [
+    "nl"
+  ],
+  "grades": [
+    "s5",
+    "s6"
+  ],
+  "subjects": [
+    "chemie"
+  ],
+  "duration": "10-15 min",
+  "modes": [
+    "learner",
+    "classroom"
+  ],
+  "uses": [
+    "storage"
+  ],
+  "skills": {
+    "elektronenverdeling": {
+      "label": "Elektronen over de schillen verdelen",
+      "goals": []
+    },
+    "ionlading": {
+      "label": "Ionlading voorspellen met de buitenschil",
+      "goals": []
+    },
+    "elektronegativiteit": {
+      "label": "Elektronegativiteit vergelijken",
+      "goals": []
+    },
+    "bindingstype": {
+      "label": "Bindingstype bepalen met ΔEN",
+      "goals": []
+    },
+    "drijfveer": {
+      "label": "Voorspellen of ionen reageren, en waarom",
+      "goals": []
+    },
+    "netto-ionen": {
+      "label": "Netto-ionenvergelijking opstellen",
+      "goals": []
+    },
+    "redox-richting": {
+      "label": "Voorspellen of een redoxreactie doorgaat",
+      "goals": []
+    },
+    "redox-benoemen": {
+      "label": "Oxidatie en reductie benoemen",
+      "goals": []
+    },
+    "kloppend-atomen": {
+      "label": "Reactievergelijking kloppend maken",
+      "goals": []
+    },
+    "kloppend-lading": {
+      "label": "Redoxvergelijking kloppend maken (lading en elektronen)",
+      "goals": []
+    }
+  },
+  "errorTypes": {
+    "schil-overvol": "Een schil te vol gezet (meer dan 2 of 8)",
+    "schil-aantal": "Verkeerd aantal elektronen",
+    "schil-volgorde": "Schillen in de verkeerde volgorde gevuld",
+    "ion-teken": "Afgeven en opnemen: lading met het verkeerde teken",
+    "ion-richting": "Elektronen opgenomen in plaats van afgegeven (of omgekeerd)",
+    "ion-omweg": "De lange weg naar een volle buitenschil gekozen",
+    "en-omgekeerd": "Het atoom met de laagste elektronegativiteit gekozen",
+    "binding-grens": "Bindingstype: grens van ΔEN verkeerd ingeschat",
+    "drijfveer-gemist": "Een drijfveer over het hoofd gezien",
+    "drijfveer-verzonnen": "Een reactie voorspeld zonder drijfveer",
+    "drijfveer-soort": "De verkeerde drijfveer gekozen",
+    "toeschouwer-geschrapt": "Een reagerend ion als toeschouwer geschrapt",
+    "toeschouwer-vergeten": "Een toeschouwer laten staan",
+    "redox-richting": "Elektronen de verkeerde kant op gestuurd",
+    "redox-gemist": "Een redoxreactie gemist die wel doorgaat",
+    "redox-verzonnen": "Een redoxreactie voorspeld die niet doorgaat",
+    "oxred-omgewisseld": "Oxidatie en reductie omgewisseld",
+    "redox-toeschouwer": "Een toeschouwer-ion als reagens gekozen",
+    "halfreactie-elektronen": "Elektronen aan de verkeerde kant van de halfreactie",
+    "kloppend-atomen": "Atomen links en rechts niet gelijk",
+    "kloppend-lading": "Atomen kloppen, lading of elektronen niet",
+    "kloppend-vereenvoudig": "Niet de kleinste gehele coëfficiënten"
+  },
+  "milestones": {
+    "buitenschil": "Je voorspelt welk ion een atoom vormt",
+    "trekken": "Je voorspelt het bindingstype",
+    "drijfveer": "Je voorspelt of ionen reageren",
+    "elektronen": "Je volgt de elektronen bij redox",
+    "boekhouden": "Je maakt reacties kloppend"
+  },
+  "settings": {
+    "stations": {
+      "type": "multi",
+      "label": "Welke stations?",
+      "options": [
+        {
+          "value": "buitenschil",
+          "label": "1. Volle buitenschil"
+        },
+        {
+          "value": "trekken",
+          "label": "2. Wie trekt harder?"
+        },
+        {
+          "value": "drijfveer",
+          "label": "3. Een reactie heeft een drijfveer"
+        },
+        {
+          "value": "elektronen",
+          "label": "4. Volg de elektronen"
+        },
+        {
+          "value": "boekhouden",
+          "label": "5. Niets verdwijnt"
+        }
+      ],
+      "default": [
+        "buitenschil",
+        "trekken",
+        "drijfveer",
+        "elektronen",
+        "boekhouden"
+      ],
+      "minItems": 1
+    },
+    "count": {
+      "type": "integer",
+      "label": "Aantal vragen",
+      "min": 5,
+      "max": 30,
+      "default": 10
+    }
+  },
+  "source": {
+    "repo": "https://github.com/schoolwijs/app-s5-chemie-waarom-reageert-dit"
+  }
+}
